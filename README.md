@@ -42,7 +42,7 @@ The runtimes are kept in `$CAIRO_HOME` (default `~/.cairo`):
 `cairo.yml`, in the app's root, says which Cairo and PHP the app runs on, the
 php.ini it uses, its PHP threads, its limits and its servers. The runtime and
 the CLI read it with the same code (the `config` package of cairophp/cairo),
-and the docs describe each setting: [cairo.yml](https://cairophp.github.io/docs/).
+and the docs describe each setting: [cairo.yml](https://cairophp.github.io/docs/docs.html#configuration).
 A command finds the app as git finds a repository: the `cairo.yml` in the
 current directory or above it.
 
