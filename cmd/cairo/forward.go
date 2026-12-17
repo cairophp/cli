@@ -13,8 +13,8 @@ import (
 func forward(name string) command {
 	return func(ctx context.Context, c *cli, args []string) error {
 		p, err := findProject()
-		if errors.Is(err, errNoProject) && name == "php" {
-			return phpOutsideAnApp(args)
+		if errors.Is(err, errNoProject) {
+			return outsideAnApp(name, args)
 		}
 		if err != nil {
 			return err
@@ -27,16 +27,17 @@ func forward(name string) command {
 	}
 }
 
-// phpOutsideAnApp is cairo php where no app is: PHP's command line of the
-// newest runtime installed, as php would be.
-func phpOutsideAnApp(args []string) error {
+// outsideAnApp runs a command where no cairo.yml is on the newest runtime
+// installed: cairo php as php would be, and cairo serve of a file or a
+// folder named (what Laravel's cairo:serve and Octane's driver run).
+func outsideAnApp(name string, args []string) error {
 	installed, err := store.Installed()
 	if err != nil {
 		return err
 	}
 	if len(installed) == 0 || !store.Native() {
-		return errNoProject
+		return errors.New("no cairo.yml here or above, and no runtime installed: cairo init sets the app up")
 	}
 	newest := installed[len(installed)-1]
-	return start(newest.Path, append([]string{"cairo-runtime", "php"}, args...), os.Environ(), false)
+	return start(newest.Path, append([]string{"cairo-runtime", name}, args...), os.Environ(), false)
 }

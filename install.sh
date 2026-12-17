@@ -50,6 +50,11 @@ chmod 755 "$tmp/$asset"
 mv "$tmp/$asset" "$bin/cairo"
 echo "Installed $("$bin/cairo" version | head -n 1) in $bin/cairo"
 case ":$PATH:" in
-  *":$bin:"*) ;;
+  *":$bin:"*)
+    first="$(command -v cairo || true)"
+    if [ -n "$first" ] && [ "$first" != "$bin/cairo" ]; then
+      echo "Another cairo comes first on your PATH: $first (the runtime that cairophp/cairo's install.sh puts there?)."
+      echo "The CLI installs and runs the runtime itself: remove that one, or put $bin before its directory."
+    fi ;;
   *) echo "Add $bin to your PATH to run cairo from anywhere." ;;
 esac

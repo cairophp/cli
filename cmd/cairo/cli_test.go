@@ -195,7 +195,11 @@ func TestWithoutARunningServer(t *testing.T) {
 	e := newEnv(t)
 	app := t.TempDir()
 	e.fails(app, "no cairo.yml here or above", "status")
+	e.fails(app, "no runtime installed", "serve", "public/")
 	e.must(app, "init", "--cairo", "0.18", "--no-composer")
+	// Where no app is, the newest runtime installed serves what it is given.
+	elsewhere := t.TempDir()
+	contains(t, "serve", e.must(elsewhere, "serve", "public/"), "runtime v0.18.0: serve public/ config= ")
 	e.fails(app, "does not answer", "status")
 	e.fails(app, "does not answer", "reload")
 	out := e.must(app, "doctor")
