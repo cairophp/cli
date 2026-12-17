@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
+The first release of the `cairo` command. It needs Cairo 0.18 or newer.
+
 ### Added
 
 - The `cairo` command: `init`, `install`, `serve`, `php`, `funcs`, `status`,
@@ -12,4 +16,5 @@
 - `install.sh`, which installs the newest release and checks it against its
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/cairophp/cli/commits/main
+[Unreleased]: https://github.com/cairophp/cli/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/cairophp/cli/releases/tag/v0.1.0
