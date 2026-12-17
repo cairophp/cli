@@ -4,9 +4,26 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"runtime/debug"
 
 	"github.com/cairophp/cli/internal/lock"
+	"golang.org/x/mod/semver"
 )
+
+func init() {
+	info, _ := debug.ReadBuildInfo()
+	version = builtVersion(version, info)
+}
+
+// builtVersion is the version that the release build set, or else the
+// module's version that `go install ...@v0.1.1` records in the binary: such
+// a build sets nothing, and would print "dev" and take any release for newer.
+func builtVersion(set string, info *debug.BuildInfo) string {
+	if set != "dev" || info == nil || !semver.IsValid(info.Main.Version) {
+		return set
+	}
+	return info.Main.Version
+}
 
 // versionCommand prints the CLI's version, and the Cairo of the app here.
 func versionCommand(_ context.Context, c *cli, args []string) error {
