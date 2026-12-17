@@ -1,0 +1,122 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeGitHub serves the releases of Cairo and of the CLI as GitHub does:
+// their list from the API, their files and SHA256SUMS as downloads.
+type fakeGitHub struct {
+	mu    sync.Mutex
+	files map[string]map[string]map[string][]byte // repo => tag => asset => bytes
+	*httptest.Server
+}
+
+func newFakeGitHub(t *testing.T) *fakeGitHub {
+	g := &fakeGitHub{files: map[string]map[string]map[string][]byte{}}
+	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
+	t.Cleanup(g.Close)
+	for _, tag := range []string{"v0.18.0", "v0.19.0"} {
+		g.cairo(tag, "8.4", "8.5")
+	}
+	g.release("cairophp/cli", "v0.2.0", map[string][]byte{
+		"cairo-" + runtime.GOOS + "-" + runtime.GOARCH: []byte("#!/bin/sh\necho the new cli\n"),
+	})
+	return g
+}
+
+// fakeRuntime is a runtime that says how it was run, and answers php -m.
+func fakeRuntime(tag string) []byte {
+	return []byte(`#!/bin/sh
+if [ "$1" = php ] && [ "$2" = -m ]; then
+  printf '[PHP Modules]\nCore\nctype\nZend OPcache\n\n[Zend Modules]\nZend OPcache\n'
+  exit 0
+fi
+echo "runtime ` + tag + `: $* config=$CAIRO_CONFIG binary=$CAIRO_BINARY"
+`)
+}
+
+func (g *fakeGitHub) cairo(tag string, phps ...string) {
+	assets := map[string][]byte{"cairo-skills.tar.gz": skillsArchive(tag)}
+	for _, php := range phps {
+		for _, arch := range []string{"amd64", "arm64"} {
+			assets["cairo-php"+php+"-linux-"+arch] = fakeRuntime(tag)
+		}
+	}
+	g.release("cairophp/cairo", tag, assets)
+}
+
+func (g *fakeGitHub) release(repo, tag string, assets map[string][]byte) {
+	var sums bytes.Buffer
+	names := make([]string, 0, len(assets))
+	for name := range assets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		sum := sha256.Sum256(assets[name])
+		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(sum[:]), name)
+	}
+	assets["SHA256SUMS"] = sums.Bytes()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.files[repo] == nil {
+		g.files[repo] = map[string]map[string][]byte{}
+	}
+	g.files[repo][tag] = assets
+}
+
+func (g *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	path := strings.Trim(r.URL.Path, "/")
+	if repo, ok := strings.CutPrefix(path, "repos/"); ok {
+		repo = strings.TrimSuffix(repo, "/releases")
+		var list []map[string]any
+		for tag := range g.files[repo] {
+			list = append(list, map[string]any{"tag_name": tag})
+		}
+		json.NewEncoder(w).Encode(list)
+		return
+	}
+	// owner/repo/releases/download/tag/asset
+	parts := strings.Split(path, "/")
+	if len(parts) != 6 || parts[2] != "releases" || parts[3] != "download" {
+		http.NotFound(w, r)
+		return
+	}
+	data, ok := g.files[parts[0]+"/"+parts[1]][parts[4]][parts[5]]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Write(data)
+}
+
+func skillsArchive(tag string) []byte {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, skill := range []string{"cairo", "cairo-laravel", "cairo-symfony"} {
+		body := []byte(skill + " " + tag + "\n")
+		tw.WriteHeader(&tar.Header{Name: "./" + skill + "/", Typeflag: tar.TypeDir, Mode: 0o755})
+		tw.WriteHeader(&tar.Header{Name: "./" + skill + "/SKILL.md", Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(body))})
+		tw.Write(body)
+	}
+	tw.Close()
+	gz.Close()
+	return buf.Bytes()
+}

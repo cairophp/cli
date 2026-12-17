@@ -1,0 +1,21 @@
+# What docker build leaves out of the app's image, written by cairo docker.
+.git
+.cairo
+.agents
+.claude
+vendor
+node_modules
+# Secrets come from the environment the container runs in, never the image.
+.env
+.env.*
+!.env.example
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+var/cache
+var/log
+.idea
+.vscode
+Dockerfile
+.dockerignore

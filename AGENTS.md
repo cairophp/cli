@@ -1,0 +1,62 @@
+# Working on the cairo CLI
+
+Instructions for coding agents (and people) changing this repository. The
+runtime is [cairophp/cairo](https://github.com/cairophp/cairo), whose
+AGENTS.md has the code standards this repository follows too: compare
+solutions before picking one, write less code, no god files or functions,
+never trust input, and say which tests ran and which skipped.
+
+## What it is
+
+`cairo` is the command people type, on Linux, macOS and Windows. It finds
+the app (the `cairo.yml` in the current directory or above), installs the
+Cairo runtime that `cairo.lock` pins, and runs it: on Linux as the process
+itself (`syscall.Exec`), elsewhere in Docker. It reads `cairo.yml` with the
+runtime's own `config` package, talks to a running server with its `admin`
+package and generates gRPC code with its `codegen` package, so the CLI and
+the runtime never read a file differently. It is pure Go (`CGO_ENABLED=0`).
+
+## Map
+
+| Path | What lives there |
+|------|------------------|
+| `cmd/cairo/` | The commands, a file each: `main.go` (the table of commands), `project.go` (finding the app, the lock), `runner.go` (the runtime on the machine or in Docker), `exec_unix.go`, `exec_windows.go`, `forward.go` (serve, php, funcs), `install.go`, `init.go`, `composer.go`, `admin.go` (status, reload, drain, stop, logs: the socket, or `cairo admin` in the app's container), `upgrade.go`, `ext.go`, `build.go`, `build_state.go` (`.cairo/build.json`), `image.go`, `docker.go`, `skills.go`, `stubs.go`, `gen.go`, `doctor.go`, `version.go` |
+| `cmd/cairo/cli_test.go`, `fakegh_test.go` | End-to-end tests: the built CLI against a fake GitHub whose runtime is a shell script that says how it was run |
+| `internal/release/` | GitHub's releases: the list, which one a version names, `SHA256SUMS`, and downloads that are kept only when their SHA-256 is the sum's |
+| `internal/lock/` | `cairo.lock`, and the names of a release's files and images |
+| `internal/store/` | The runtimes in `$CAIRO_HOME` |
+| `internal/selfupdate/` | `cairo upgrade --cli` |
+| `internal/dockerrun/` | The `docker run` of the runtime, and the ports of `cairo.yml` |
+| `internal/yamledit/` | Edits of `cairo.yml` that leave every other line as it was |
+| `internal/tarx/` | The skills archive, unpacked through an `os.Root` |
+| `internal/scaffold/` | The files the CLI writes (`templates/`): `cairo.yml`, `php.ini`, `server.php`, the Dockerfiles |
+
+## Rules
+
+- **The runtime owns the format.** A setting of `cairo.yml` is added in
+  cairophp/cairo's `config` package first; the CLI reads it from there.
+  `TestYAMLIsAValidFile` reads what `cairo init` writes with that package.
+- **Nothing runs unchecked.** Every file downloaded is checked against its
+  release's `SHA256SUMS` before it is kept (`release.Fetch`); a value of
+  `cairo.yml` never reaches a shell (`step`, the exec form of a Dockerfile's
+  `RUN`); an archive is unpacked inside its directory only.
+- **The developer's files are theirs.** Change only the lines a command is
+  about (`yamledit`), keep a file that is there unless `--force` says
+  otherwise, and never guess the framework.
+- **No network in tests.** The tests serve GitHub themselves
+  (`CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL`).
+- **Every system builds.** CI builds for Linux, macOS and Windows on amd64
+  and arm64; code for one system goes in a file with its build tag.
+
+## Building and testing
+
+```sh
+go test ./...
+go build -o cairo ./cmd/cairo
+```
+
+## Releasing
+
+Add the release's section to `CHANGELOG.md`, merge it to `main`, then run
+the `release` workflow on `main` with the version (`v0.1.0`), which tags it
+and publishes the binaries and `SHA256SUMS`.

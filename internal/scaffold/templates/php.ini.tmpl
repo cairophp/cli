@@ -1,0 +1,41 @@
+; php.ini for production, written by cairo init. cairo.yml names this file
+; (php_ini: php.ini); without that line PHP runs with Cairo's defaults and
+; no php.ini at all. A setting that differs from one machine to the next
+; goes in cairo.yml's ini: section, which comes after this file.
+
+[PHP]
+expose_php = Off
+display_errors = Off
+display_startup_errors = Off
+log_errors = On
+error_reporting = E_ALL & ~E_DEPRECATED
+; Assertions are compiled out; only php.ini can turn them back on.
+zend.assertions = -1
+memory_limit = 256M
+post_max_size = 16M
+upload_max_filesize = 16M
+max_file_uploads = 20
+realpath_cache_size = 4096K
+realpath_cache_ttl = 600
+date.timezone = UTC
+
+[Session]
+session.use_strict_mode = 1
+session.cookie_httponly = 1
+session.cookie_samesite = Lax
+; Turn this on once the app is served over HTTPS only.
+;session.cookie_secure = 1
+
+[opcache]
+opcache.enable = 1
+opcache.memory_consumption = 256
+opcache.interned_strings_buffer = 32
+opcache.max_accelerated_files = 50000
+; Files are compiled once. cairo serve --watch and cairo reload still
+; serve new code: Cairo has the threads it starts after a reload compare
+; the files with the disk.
+opcache.validate_timestamps = 0
+; The JIT is off. Turn it on for code that computes a lot, and measure:
+; most web requests wait on I/O and gain nothing from it.
+;opcache.jit = tracing
+;opcache.jit_buffer_size = 64M

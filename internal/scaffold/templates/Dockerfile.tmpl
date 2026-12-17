@@ -1,0 +1,43 @@
+# The image of this app, written by cairo docker from cairo.yml and
+# cairo.lock: Cairo {{.Version}} on PHP {{.PHP}}. Edit it as your own; cairo
+# docker --force writes it again.
+#
+#   docker build -t my-app .
+#   docker run --rm -p 8080:8080 my-app
+{{- if .Composer}}
+
+# The app's Composer packages, without its dev ones. Their scripts run in
+# the image below, on the app's own PHP.
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock* ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --ignore-platform-reqs
+COPY . .
+RUN composer dump-autoload --optimize --no-dev --no-scripts
+{{- end}}
+{{- if .Builder}}
+
+# Cairo with the app's native functions compiled in (cairo.yml's build:).
+FROM {{.Builder}} AS runtime
+COPY . /app
+RUN {{.BuildCommand}}
+{{- end}}
+
+FROM {{.Base}}
+{{- template "extensions" .}}
+{{- if .Builder}}
+COPY --from=runtime /out/cairo /usr/local/bin/cairo
+{{- end}}
+{{- if .Composer}}
+COPY --from=vendor --chown=cairo:cairo /app /app
+{{- else}}
+COPY --chown=cairo:cairo . /app
+{{- end}}
+{{- if .Laravel}}
+RUN php artisan package:discover --ansi
+{{- end}}
+# cairo.yml's server listens on CAIRO_LISTEN, which is the machine's own
+# address unless this sets it.
+ENV CAIRO_LISTEN=:8080
+EXPOSE 8080
+CMD ["serve"]

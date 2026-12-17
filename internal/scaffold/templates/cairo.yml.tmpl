@@ -1,0 +1,49 @@
+# cairo.yml: what this app runs on and how Cairo serves it, written by
+# cairo init. Each setting is in the docs:
+# https://cairophp.github.io/docs/docs.html#configuration
+# ${NAME:-default} takes a value from the environment, so one file serves
+# every machine of the app.
+
+# The Cairo release (cairo.lock has the exact one) and the PHP it runs on.
+cairo: "{{.Cairo}}"
+php: "{{.PHP}}"
+
+app:
+  entry: {{.Entry}}
+{{- if .Framework}}
+  framework: {{.Framework}}
+{{- end}}
+{{- if .Mode}}
+  mode: {{.Mode}}
+{{- else}}
+  # mode: fibers   # or isolated, classic; config/cairo.php decides without it
+{{- end}}
+
+# PHP's settings for production. Without this line PHP has Cairo's defaults
+# alone, and never a php.ini found elsewhere on the machine.
+php_ini: php.ini
+
+# One request thread per CPU core unless CAIRO_THREADS names a number.
+threads: ${CAIRO_THREADS:-auto}
+
+limits:
+  # A thread is replaced after this many requests (0: never) or past this
+  # much memory, which bounds what a leak can take.
+  max_requests: 10000
+  max_memory: 256M
+  # How long the requests in flight have to end when the server stops.
+  grace: 30s
+
+http:
+  # Only this machine reaches the server unless CAIRO_LISTEN says
+  # otherwise: the Dockerfile of cairo docker sets :8080.
+  - listen: ${CAIRO_LISTEN:-127.0.0.1:8000}
+{{- if .PublicDir}}
+    public_dir: {{.PublicDir}}
+{{- end}}
+    compress: true
+    health: true
+
+diagnostics:
+  # Log the requests that take longer than this.
+  slow_requests: 2s

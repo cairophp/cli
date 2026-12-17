@@ -1,0 +1,75 @@
+name: release
+# Run it from the Actions page ("Run workflow" on main, with the version)
+# or push a tag such as v0.1.0: it publishes a GitHub release with the CLI
+# for Linux, macOS and Windows on amd64 and arm64 (cairo-linux-amd64,
+# cairo-windows-amd64.exe), their SHA256SUMS, which install.sh and cairo
+# upgrade --cli check, and the tag's section of CHANGELOG.md as its notes.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release from the head of main, such as v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the version
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "Run it on main, not $GITHUB_REF" >&2
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Not a version: $TAG (want v1.2.3 or v1.2.3-rc.1)" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
+            /^\[[^]]*\]: / { if (found) exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+      - name: Build
+        run: |
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}" arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=.exe
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-s -w -X main.version=$TAG" -o "dist/cairo-$os-$arch$ext" ./cmd/cairo
+          done
+          (cd dist && sha256sum cairo-* > SHA256SUMS)
+          [ "$(./dist/cairo-linux-amd64 version | head -n 1)" = "cairo CLI ${TAG#v} (linux/amd64)" ]
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          # A tag push names an existing tag; a run by hand makes it here.
+          target="--verify-tag"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then target="--target $GITHUB_SHA"; fi
+          gh release create "$TAG" --title "cairo CLI $TAG" --notes-file notes.md $target $prerelease dist/*
