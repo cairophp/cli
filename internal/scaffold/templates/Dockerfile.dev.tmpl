@@ -1,0 +1,5 @@
+# The image cairo build made for this app: Cairo {{.Version}} on PHP
+# {{.PHP}}, with the extensions of cairo.yml's build:. cairo serve runs
+# the app in it. cairo build makes it from cairo.yml each time.
+FROM {{.Base}}
+{{- template "extensions" .}}

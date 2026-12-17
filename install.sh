@@ -1,0 +1,55 @@
+#!/bin/sh
+# Installs the cairo CLI (cairophp/cli) on Linux or macOS:
+#
+#   curl -fsSL https://raw.githubusercontent.com/cairophp/cli/main/install.sh | sh
+#
+# It downloads the newest release for this machine, checks it against the
+# release's SHA256SUMS, and puts it in $CAIRO_BIN (default: ~/.local/bin).
+# CAIRO_CLI_VERSION=v0.1.0 installs that release instead.
+set -eu
+
+repo=cairophp/cli
+bin="${CAIRO_BIN:-$HOME/.local/bin}"
+
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) echo "install.sh: $(uname -s) is not Linux or macOS; on Windows download cairo-windows-amd64.exe from https://github.com/$repo/releases" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=amd64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) echo "install.sh: no build for $(uname -m)" >&2; exit 1 ;;
+esac
+asset="cairo-$os-$arch"
+
+if [ -n "${CAIRO_CLI_VERSION:-}" ]; then
+  base="https://github.com/$repo/releases/download/$CAIRO_CLI_VERSION"
+else
+  base="https://github.com/$repo/releases/latest/download"
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -o "$tmp/$asset" "$base/$asset"
+curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
+
+want="$(awk -v a="$asset" '$2 == a { print $1 }' "$tmp/SHA256SUMS")"
+if command -v sha256sum >/dev/null 2>&1; then
+  got="$(sha256sum "$tmp/$asset" | awk '{ print $1 }')"
+else
+  got="$(shasum -a 256 "$tmp/$asset" | awk '{ print $1 }')"
+fi
+if [ -z "$want" ] || [ "$got" != "$want" ]; then
+  echo "install.sh: $asset does not match the release's SHA256SUMS: not installed" >&2
+  exit 1
+fi
+
+mkdir -p "$bin"
+chmod 755 "$tmp/$asset"
+mv "$tmp/$asset" "$bin/cairo"
+echo "Installed $("$bin/cairo" version | head -n 1) in $bin/cairo"
+case ":$PATH:" in
+  *":$bin:"*) ;;
+  *) echo "Add $bin to your PATH to run cairo from anywhere." ;;
+esac
