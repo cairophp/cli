@@ -19,7 +19,8 @@ import (
 	"github.com/cairophp/cli/internal/selfupdate"
 )
 
-// version is the CLI's, set by the release build (-X main.version).
+// version is the CLI's, set by the release build (-X main.version), or
+// by builtVersion from what `go install` recorded.
 var version = "dev"
 
 const usage = `cairo: the command line of Cairo, the PHP application server
