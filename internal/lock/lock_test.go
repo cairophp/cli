@@ -3,17 +3,20 @@ package lock
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
+func sum(d string) string { return strings.Repeat(d, 64) }
+
 var sums = map[string]string{
-	"cairo-php8.4-linux-amd64":  "a1",
-	"cairo-php8.4-linux-arm64":  "a2",
-	"cairo-php8.10-linux-amd64": "b1",
-	"cairo-php8.10-linux-arm64": "b2",
-	"cairo-php8.9-linux-amd64":  "c1",
-	"cairo-linux-amd64":         "d1",
-	SkillsAsset:                 "e1",
+	"cairo-php8.4-linux-amd64":  sum("1"),
+	"cairo-php8.4-linux-arm64":  sum("2"),
+	"cairo-php8.10-linux-amd64": sum("3"),
+	"cairo-php8.10-linux-arm64": sum("4"),
+	"cairo-php8.9-linux-amd64":  sum("5"),
+	"cairo-linux-amd64":         sum("6"),
+	SkillsAsset:                 sum("7"),
 }
 
 func TestPHPsInVersionOrder(t *testing.T) {
@@ -30,7 +33,7 @@ func TestForNamesEveryPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Assets["linux-arm64"].SHA256 != "a2" || l.Skills.SHA256 != "e1" || l.Image != "ghcr.io/cairophp/cairo:0.18.0-php8.4" {
+	if l.Assets["linux-arm64"].SHA256 != sum("2") || l.Skills.SHA256 != sum("7") || l.Image != "ghcr.io/cairophp/cairo:0.18.0-php8.4" {
 		t.Fatalf("lock = %+v", l)
 	}
 	if l.NativeImage() != "ghcr.io/cairophp/cairo:0.18.0-php8.4-trixie" || l.BuilderImage(true) != "ghcr.io/cairophp/cairo-builder:0.18.0-php8.4-rust" {

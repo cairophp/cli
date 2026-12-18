@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- `cairo.lock` is read only as `cairo install` writes it: a canonical
+  release tag, a PHP version, the release's own file names with SHA-256
+  sums, the release's skills and its image (by tag, or by tag and
+  digest). Anything else is refused with a word to remove it. The image
+  comes after `--` in every `docker run`, `.cairo/build.json` names only
+  the image `cairo build` makes, and the parts of a download's URL are
+  escaped.
 - The CLI looks for `cairo.yml` up the tree only through directories that
   you or root own, and refuses a `cairo.yml` or `cairo.lock` that belongs
   to another user, as git refuses a repository of another user's.
