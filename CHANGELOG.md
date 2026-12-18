@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- `cairo build` mounts the app read-only into the builder and writes only
+  `.cairo/bin`: the build scripts of an app's crates and modules, which
+  run there as root, cannot change the app's files.
 - `cairo install` locks the release's image by its digest as well as its
   tag (`ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:...`), read from the
   registry when the lock is written, so Docker mode and the generated
