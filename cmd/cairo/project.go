@@ -23,18 +23,59 @@ type project struct {
 var errNoProject = errors.New("no cairo.yml here or above: cairo init writes one")
 
 func findProject() (*project, error) {
-	path, err := config.Find(".")
+	path, err := findConfig(".", os.Stat)
 	if err != nil {
 		return nil, err
 	}
 	if path == "" {
 		return nil, errNoProject
 	}
+	if err := ownFile(lock.Path(path)); err != nil {
+		return nil, err
+	}
 	f, err := config.Load(path)
 	if err != nil {
 		return nil, err
 	}
 	return &project{dir: filepath.Dir(f.Path), file: f}, nil
+}
+
+// findConfig is the cairo.yml in dir or the directories above it, as git
+// finds .git, among those that this user or root owns: the walk stops at a
+// directory of another user's, and a cairo.yml of another user's is an
+// error. In /tmp, a shared /srv or a folder someone made at C:\, another
+// user's file would choose the runtime that runs as you. stat is os.Stat.
+func findConfig(dir string, stat func(string) (os.FileInfo, error)) (string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		info, err := stat(dir)
+		if err != nil || !trusted(info) {
+			return "", nil
+		}
+		path := filepath.Join(dir, config.Name)
+		if info, err := stat(path); err == nil && info.Mode().IsRegular() {
+			if !trusted(info) {
+				return "", fmt.Errorf("%s belongs to another user: the CLI does not use it", path)
+			}
+			return path, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", nil
+		}
+		dir = parent
+	}
+}
+
+// ownFile refuses a file at path that another user owns; none is fine.
+func ownFile(path string) error {
+	if info, err := os.Stat(path); err == nil && !trusted(info) {
+		return fmt.Errorf("%s belongs to another user: the CLI does not use it", path)
+	}
+	return nil
 }
 
 func (p *project) yml() string      { return p.file.Path }

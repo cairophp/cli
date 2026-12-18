@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os/exec"
 	"time"
 
@@ -37,6 +38,11 @@ func serverOf(p *project) (server, error) {
 		if s.Value != "" && s.Value != "auto" {
 			path = s.Value
 		}
+	}
+	if err := checkSocket(path); errors.Is(err, fs.ErrNotExist) {
+		return nil, notRunning(err)
+	} else if err != nil {
+		return nil, err
 	}
 	return socket{admin.Dial(path), path}, nil
 }
@@ -161,7 +167,7 @@ func logsCommand(ctx context.Context, c *cli, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Logs(ctx, *follow, c.out); err != nil && ctx.Err() == nil {
+	if err := s.Logs(ctx, *follow, terminalSafe(c.out)); err != nil && ctx.Err() == nil {
 		return notRunning(err)
 	}
 	return nil

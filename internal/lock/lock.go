@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cairophp/cli/internal/atomicfile"
 	"github.com/cairophp/cli/internal/release"
 )
 
@@ -64,11 +65,7 @@ func (l *Lock) Write(path string) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, append(data, '\n'), 0o644)
 }
 
 // For makes the lock of release tag for PHP php from the release's sums.

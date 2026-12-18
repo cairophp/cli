@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -52,7 +54,13 @@ func doctorCommand(ctx context.Context, c *cli, args []string) error {
 	} else {
 		line("Skills", "none: cairo skills publish")
 	}
-	if s, err := serverOf(p); err == nil {
+	s, err := serverOf(p)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		line("Server", "not running")
+	case err != nil:
+		line("Server", "%v", err)
+	default:
 		if info, err := s.Info(ctx); err == nil {
 			line("Server", "running: Cairo %s, pid %d", bare(info.Version), info.PID)
 		} else {
