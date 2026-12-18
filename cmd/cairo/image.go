@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -85,4 +86,16 @@ func inApp(p *project, dir string) (string, error) {
 		return "", errors.New("no such directory")
 	}
 	return "/app/" + filepath.ToSlash(rel), nil
+}
+
+// byDigest is image by the digest its registry has for it now, so the
+// Dockerfile builds from the same bytes until it is written again; the tag
+// alone, with a word, where the registry cannot be read.
+func (c *cli) byDigest(ctx context.Context, image string) string {
+	digest, err := c.gh.ImageDigest(ctx, image)
+	if err != nil {
+		fmt.Fprintf(c.errw, "%s is named by its tag: its digest could not be read (%v)\n", image, err)
+		return image
+	}
+	return image + "@" + digest
 }

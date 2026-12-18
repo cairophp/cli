@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/cairophp/cli/internal/atomicfile"
 	"github.com/cairophp/cli/internal/lock"
 	"github.com/cairophp/cli/internal/release"
 )
@@ -62,12 +63,12 @@ func Ensure(ctx context.Context, c *release.Client, l *lock.Lock, progress io.Wr
 		return "", err
 	}
 	path := Path(home, l.Cairo, l.PHP)
-	if _, err := os.Stat(path); err == nil {
-		return path, nil
-	}
 	asset, ok := l.Assets[Platform()]
 	if !ok {
 		return "", fmt.Errorf("Cairo %s has no runtime for %s", l.Cairo, Platform())
+	}
+	if info, err := os.Stat(path); err == nil {
+		return path, checkOnce(path, info, asset.SHA256)
 	}
 	fmt.Fprintf(progress, "Downloading Cairo %s for PHP %s (%s)\n", strings.TrimPrefix(l.Cairo, "v"), l.PHP, asset.Name)
 	ctx, cancel := context.WithTimeout(ctx, release.Timeout)
@@ -78,12 +79,33 @@ func Ensure(ctx context.Context, c *release.Client, l *lock.Lock, progress io.Wr
 	return path, os.Chmod(path, 0o755)
 }
 
+// checkOnce checks the runtime at path against the lock the first time a
+// lock names it, and again whenever the file or the sum changes: a marker
+// beside the file remembers the sum, size and time it was checked with, so
+// a command does not read a hundred megabytes each time.
+func checkOnce(path string, info os.FileInfo, sum string) error {
+	seen := fmt.Sprintf("%s %d %d\n", strings.ToLower(sum), info.Size(), info.ModTime().UnixNano())
+	marker := path + ".checked"
+	if b, err := os.ReadFile(marker); err == nil && string(b) == seen {
+		return nil
+	}
+	if err := CheckSum(path, sum); err != nil {
+		return err
+	}
+	return atomicfile.Write(marker, []byte(seen), 0o644)
+}
+
 // Check says whether the runtime at path is the file the lock names.
 func Check(path string, l *lock.Lock) error {
 	asset, ok := l.Assets[Platform()]
 	if !ok {
 		return fmt.Errorf("the lock names no runtime for %s", Platform())
 	}
+	return CheckSum(path, asset.SHA256)
+}
+
+// CheckSum says whether the file at path has the SHA-256 sum.
+func CheckSum(path, sum string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -93,8 +115,8 @@ func Check(path string, l *lock.Lock) error {
 	if _, err := io.Copy(h, f); err != nil {
 		return err
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, asset.SHA256) {
-		return fmt.Errorf("%s has SHA-256 %s, the lock says %s: remove it and run cairo install", path, got, asset.SHA256)
+	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, sum) {
+		return fmt.Errorf("%s has SHA-256 %s, the lock says %s: remove it and run cairo install", path, got, sum)
 	}
 	return nil
 }

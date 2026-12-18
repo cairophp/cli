@@ -30,6 +30,9 @@ func dockerCommand(ctx context.Context, c *cli, args []string) error {
 	if err != nil {
 		return err
 	}
+	if img.Composer {
+		img.ComposerImage = c.byDigest(ctx, scaffold.ComposerImage)
+	}
 	dockerfile := filepath.Join(p.dir, "Dockerfile")
 	if exists(dockerfile) && !*force {
 		return fmt.Errorf("%s is there already: cairo docker --force writes it again", relTo(".", dockerfile))

@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- A runtime that is already in the store is checked against the lock's
+  SHA-256 before it runs: the first time a lock names it and again when
+  the file or the lock changes. The skills archive is checked each time it
+  is used.
+- The lock names the release's native image and builder images by their
+  digests too (`images:`), and `cairo docker` writes `composer:2` by its
+  digest on Docker Hub: an app's own image is built from the same images
+  on every machine. Where a registry cannot be read, the tag, with a word.
 - `cairo build` mounts the app read-only into the builder and writes only
   `.cairo/bin`: the build scripts of an app's crates and modules, which
   run there as root, cannot change the app's files.

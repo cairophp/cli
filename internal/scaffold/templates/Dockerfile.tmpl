@@ -8,7 +8,7 @@
 
 # The app's Composer packages, without its dev ones. Their scripts run in
 # the image below, on the app's own PHP.
-FROM composer:2 AS vendor
+FROM {{.ComposerImage}} AS vendor
 WORKDIR /app
 COPY composer.json composer.lock* ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --ignore-platform-reqs

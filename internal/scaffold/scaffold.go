@@ -52,16 +52,22 @@ func DockerIgnore() []byte { return render("dockerignore.tmpl", nil) }
 
 // Image is what an image of the app is built from.
 type Image struct {
-	Version    string   // the Cairo release: 0.18.0
-	PHP        string   // 8.4
-	Base       string   // the image it starts from
-	Builder    string   // the builder image, when the app has native functions
-	Build      []string // the builder's arguments, without -o
-	Composer   bool     // the app has a composer.json
-	Laravel    bool
-	Extensions []string // PHP's own, built with docker-php-ext-install
-	PECL       []string // name or name-version
+	Version  string   // the Cairo release: 0.18.0
+	PHP      string   // 8.4
+	Base     string   // the image it starts from
+	Builder  string   // the builder image, when the app has native functions
+	Build    []string // the builder's arguments, without -o
+	Composer bool     // the app has a composer.json
+	// ComposerImage installs the app's packages: composer:2, by its digest
+	// where Docker Hub said it.
+	ComposerImage string
+	Laravel       bool
+	Extensions    []string // PHP's own, built with docker-php-ext-install
+	PECL          []string // name or name-version
 }
+
+// ComposerImage is Composer's image, by its tag.
+const ComposerImage = "composer:2"
 
 // Dockerfile is the Dockerfile of the app's production image.
 func Dockerfile(img Image) []byte { return render("Dockerfile.tmpl", img.data()) }
@@ -79,6 +85,9 @@ type imageData struct {
 
 func (img Image) data() imageData {
 	d := imageData{Image: img}
+	if d.ComposerImage == "" {
+		d.ComposerImage = ComposerImage
+	}
 	if img.Builder != "" {
 		// The exec form: a value of cairo.yml is never read by a shell.
 		args := append([]string{"/src/scripts/cairo-build"}, img.Build...)
