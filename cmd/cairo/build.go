@@ -67,11 +67,11 @@ func (c *cli) buildBinary(ctx context.Context, p *project, img scaffold.Image) e
 		return err
 	}
 	out := "/app/" + stateDir + "/" + builtBin
-	args := []string{"run", "--rm", "-v", p.dir + ":/app", img.Builder}
+	args := []string{"run", "--rm", "-v", p.dir + ":/app", "--", img.Builder}
 	if runtime.GOOS == "linux" {
 		// The builder runs as root: the binary is handed to the user.
 		owner := strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
-		args = []string{"run", "--rm", "-v", p.dir + ":/app", "-e", "CAIRO_OWNER=" + owner, "--entrypoint", "/bin/sh", img.Builder,
+		args = []string{"run", "--rm", "-v", p.dir + ":/app", "-e", "CAIRO_OWNER=" + owner, "--entrypoint", "/bin/sh", "--", img.Builder,
 			"-c", `set -e; /src/scripts/cairo-build "$@"; chown "$CAIRO_OWNER" ` + out, "cairo-build"}
 	}
 	args = append(append(args, img.Build...), "-o", out)
@@ -117,7 +117,7 @@ func (c *cli) docker(ctx context.Context, stdin *bytes.Reader, args ...string) e
 }
 
 func imageModules(ctx context.Context, image string) ([]string, error) {
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", image, "php", "-m").Output()
+	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--", image, "php", "-m").Output()
 	if err != nil {
 		return nil, err
 	}

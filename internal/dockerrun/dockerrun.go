@@ -69,7 +69,8 @@ func (r Run) Command() []string {
 	for _, e := range r.Env {
 		cmd = append(cmd, "-e", e)
 	}
-	cmd = append(cmd, r.Image)
+	// "--" ends docker's flags: an image is never read as one.
+	cmd = append(cmd, "--", r.Image)
 	return append(cmd, r.Args...)
 }
 

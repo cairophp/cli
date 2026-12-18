@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -194,7 +195,8 @@ func (c *Client) Fetch(ctx context.Context, repo, tag, asset, want, dst string, 
 }
 
 func (c *Client) assetURL(repo, tag, asset string) string {
-	return fmt.Sprintf("%s/%s/releases/download/%s/%s", c.Download, repo, tag, asset)
+	// Each part is one segment of the path, whatever a lock says.
+	return fmt.Sprintf("%s/%s/releases/download/%s/%s", c.Download, repo, url.PathEscape(tag), url.PathEscape(asset))
 }
 
 func (c *Client) getJSON(ctx context.Context, url string, v any) error {

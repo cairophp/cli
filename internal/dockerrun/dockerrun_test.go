@@ -34,7 +34,7 @@ func TestCommand(t *testing.T) {
 	}.Command(), " ")
 	want := "run --rm -i -t --name cairo-x --user 1000:1000 -v /home/me/app:/app -w /app/sub " +
 		"-v /home/me/app/.cairo/bin/cairo-runtime:/usr/local/bin/cairo:ro -p 127.0.0.1:8000:8000 " +
-		"-e CAIRO_CONFIG=/app/cairo.yml -e DB_URL img serve --listen :8000"
+		"-e CAIRO_CONFIG=/app/cairo.yml -e DB_URL -- img serve --listen :8000"
 	if got != want {
 		t.Errorf("Command =\n%s\nwant\n%s", got, want)
 	}

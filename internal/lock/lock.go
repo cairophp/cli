@@ -10,7 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
+
+	"golang.org/x/mod/semver"
 
 	"github.com/cairophp/cli/internal/atomicfile"
 	"github.com/cairophp/cli/internal/release"
@@ -56,7 +60,44 @@ func Read(path string) (*Lock, error) {
 	if l.Cairo == "" || l.PHP == "" || len(l.Assets) == 0 {
 		return nil, fmt.Errorf("%s: no release in it; remove it and run cairo install", path)
 	}
+	if err := l.check(); err != nil {
+		return nil, fmt.Errorf("%s: %w; remove it and run cairo install", path, err)
+	}
 	return &l, nil
+}
+
+var (
+	phpRE    = regexp.MustCompile(`^8\.[0-9]{1,2}$`)
+	sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// check refuses a lock that is not one For makes: each of its values names
+// a path in the store, a file of a release or an image, and a lock is a
+// file in a repository that few read. Only what For writes passes, so no
+// value leaves the store or the release, or reads as a flag or a line.
+func (l *Lock) check() error {
+	if !semver.IsValid(l.Cairo) || semver.Canonical(l.Cairo) != l.Cairo || !phpRE.MatchString(l.PHP) {
+		return fmt.Errorf("cairo %q and php %q are not a release and a PHP version", l.Cairo, l.PHP)
+	}
+	for platform, a := range l.Assets {
+		if !slices.Contains(Platforms, platform) || a.Name != "cairo-php"+l.PHP+"-"+platform || !sha256RE.MatchString(a.SHA256) {
+			return fmt.Errorf("the runtime of %s is not one of the release's", platform)
+		}
+	}
+	if s := l.Skills; s != nil && (s.Name != SkillsAsset || !sha256RE.MatchString(s.SHA256)) {
+		return errors.New("the skills are not the release's")
+	}
+	if !l.imageIsTheRelease() {
+		return fmt.Errorf("the image %q is not the release's", l.Image)
+	}
+	return nil
+}
+
+// imageIsTheRelease says whether the lock's image is that of its release,
+// by its tag, or by its tag and digest.
+func (l *Lock) imageIsTheRelease() bool {
+	tagged, digest, pinned := strings.Cut(l.Image, "@sha256:")
+	return tagged == Image(l.Cairo, l.PHP) && (!pinned || sha256RE.MatchString(digest))
 }
 
 // Write writes the lock to path, whole or not at all.

@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/cairophp/cairo/config"
 	"github.com/cairophp/cli/internal/lock"
@@ -49,8 +51,16 @@ func (p *project) readBuilt() (*built, error) {
 	if err := json.Unmarshal(data, &b); err != nil {
 		return nil, err
 	}
+	// What cairo build writes, and nothing else: the image is run and
+	// built FROM.
+	if (b.Kind != kindBinary && b.Kind != kindImage) || (b.Kind == kindImage && !appImageRE.MatchString(b.Image)) {
+		return nil, fmt.Errorf("%s: not what cairo build writes; remove it and run cairo build", p.statePath(builtFile))
+	}
 	return &b, nil
 }
+
+// appImageRE is the name cairo build gives the app's image (buildImage).
+var appImageRE = regexp.MustCompile(`^cairo-app-[a-z0-9][a-z0-9_.-]*:[0-9a-f]{12}$`)
 
 func (p *project) writeBuilt(b *built) error {
 	data, err := json.MarshalIndent(b, "", "  ")
