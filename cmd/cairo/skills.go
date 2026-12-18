@@ -81,7 +81,11 @@ func (c *cli) publishSkills(ctx context.Context, p *project, l *lock.Lock, keep,
 		return err
 	}
 	archive := filepath.Join(home, "skills", l.Cairo, l.Skills.Name)
-	if !exists(archive) {
+	if exists(archive) {
+		if err := store.CheckSum(archive, l.Skills.SHA256); err != nil {
+			return err
+		}
+	} else {
 		ctx, cancel := context.WithTimeout(ctx, release.Timeout)
 		defer cancel()
 		if err := c.gh.Fetch(ctx, release.Runtime, l.Cairo, l.Skills.Name, l.Skills.SHA256, archive, maxSkills); err != nil {
