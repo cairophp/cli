@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/cairophp/cli/internal/attest"
 	"github.com/cairophp/cli/internal/release"
 )
 
@@ -29,7 +30,7 @@ func Asset() string {
 // Upgrade replaces the executable at exe with the newest CLI release when
 // it is newer than current, and returns the tag it installed ("" when
 // current is the newest).
-func Upgrade(ctx context.Context, c *release.Client, exe, current string, out io.Writer) (string, error) {
+func Upgrade(ctx context.Context, c *release.Client, k *attest.Checker, exe, current string, out io.Writer) (string, error) {
 	rs, err := c.Releases(ctx, release.CLI)
 	if err != nil {
 		return "", err
@@ -55,6 +56,10 @@ func Upgrade(ctx context.Context, c *release.Client, exe, current string, out io
 	defer cancel()
 	next := filepath.Join(filepath.Dir(exe), "."+filepath.Base(exe)+".next")
 	if err := c.Fetch(ctx, release.CLI, tag, asset, sum, next, maxBinary); err != nil {
+		return "", err
+	}
+	if err := k.File(ctx, release.CLI, tag, asset, next); err != nil {
+		os.Remove(next)
 		return "", err
 	}
 	if err := Replace(exe, next); err != nil {

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/cairophp/cli/internal/atomicfile"
+	"github.com/cairophp/cli/internal/attest"
 	"github.com/cairophp/cli/internal/lock"
 	"github.com/cairophp/cli/internal/release"
 )
@@ -57,7 +58,7 @@ func Path(home, tag, php string) string {
 
 // Ensure returns the path of the runtime the lock names for this machine,
 // downloading it first when it is not there.
-func Ensure(ctx context.Context, c *release.Client, l *lock.Lock, progress io.Writer) (string, error) {
+func Ensure(ctx context.Context, c *release.Client, k *attest.Checker, l *lock.Lock, progress io.Writer) (string, error) {
 	home, err := Home()
 	if err != nil {
 		return "", err
@@ -74,6 +75,10 @@ func Ensure(ctx context.Context, c *release.Client, l *lock.Lock, progress io.Wr
 	ctx, cancel := context.WithTimeout(ctx, release.Timeout)
 	defer cancel()
 	if err := c.Fetch(ctx, release.Runtime, l.Cairo, asset.Name, asset.SHA256, path, maxBinary); err != nil {
+		return "", err
+	}
+	if err := k.File(ctx, release.Runtime, l.Cairo, asset.Name, path); err != nil {
+		os.Remove(path)
 		return "", err
 	}
 	return path, os.Chmod(path, 0o755)

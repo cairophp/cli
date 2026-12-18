@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Every runtime the CLI installs, the skills archive and the CLI itself on
+  `cairo upgrade --cli` are checked against their release's attestation
+  (GitHub's build provenance, signed through Sigstore): built by the
+  repository's release workflow for that release. In Docker, the lock's
+  image is checked by its digest. What an attestation does not vouch for
+  is refused; a release from before attestations, or a check that could
+  not be made, is installed with a warning, and refused under
+  `CAIRO_REQUIRE_ATTESTATION=1`. `install.sh` checks the same with
+  GitHub's CLI where it is installed and signed in. The release publishes
+  its attestation as `attestation.sigstore.json`. The CLI is about 7 MB
+  larger for it (sigstore-go).
+
 ### Fixed
 
 - A runtime that is already in the store is checked against the lock's

@@ -34,15 +34,15 @@ func TestEnsureChecksARuntimeInTheStore(t *testing.T) {
 	}
 
 	write([]byte("another file"))
-	if _, err := Ensure(context.Background(), nil, l, io.Discard); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+	if _, err := Ensure(context.Background(), nil, nil, l, io.Discard); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Fatalf("a file that is not the lock's: %v", err)
 	}
 	write(good)
-	if _, err := Ensure(context.Background(), nil, l, io.Discard); err != nil {
+	if _, err := Ensure(context.Background(), nil, nil, l, io.Discard); err != nil {
 		t.Fatalf("the lock's file: %v", err)
 	}
 	write([]byte("changed after"))
-	if _, err := Ensure(context.Background(), nil, l, io.Discard); err == nil {
+	if _, err := Ensure(context.Background(), nil, nil, l, io.Discard); err == nil {
 		t.Fatal("a file that changed after it was checked was used")
 	}
 }

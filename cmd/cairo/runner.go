@@ -55,7 +55,7 @@ func (c *cli) runnerFor(ctx context.Context, p *project) (*runner, error) {
 			r.image = l.Image
 		}
 	case store.Native():
-		r.binary, err = store.Ensure(ctx, c.gh, l, c.errw)
+		r.binary, err = store.Ensure(ctx, c.gh, c.attest, l, c.errw)
 	default:
 		r.image = l.Image
 	}

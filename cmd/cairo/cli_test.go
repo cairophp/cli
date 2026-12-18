@@ -42,7 +42,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, gh: newFakeGitHub(t), home: t.TempDir()}
 	e.vars = append(os.Environ(),
 		"CAIRO_HOME="+e.home, "CAIRO_GITHUB_API="+e.gh.URL, "CAIRO_GITHUB_URL="+e.gh.URL, "CAIRO_REGISTRY_URL="+e.gh.URL, "CAIRO_DOCKERHUB_URL="+e.gh.URL,
-		"CAIRO_RUNTIME=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir())
+		"CAIRO_RUNTIME=", "CAIRO_REQUIRE_ATTESTATION=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir())
 	return e
 }
 
@@ -230,4 +230,21 @@ func TestInitForAFramework(t *testing.T) {
 	out = e.must(sf, "init", "--symfony", "--no-composer")
 	contains(t, "init", out, `composer config extra.runtime.class 'Cairo\Symfony\Runtime'`)
 	contains(t, "cairo.yml", read(t, filepath.Join(sf, "cairo.yml")), "entry: public/index.php", "framework: symfony")
+}
+
+// A release without an attestation is installed with a word, and refused
+// where CAIRO_REQUIRE_ATTESTATION=1 asks for one.
+func TestAttestationOfTheRuntime(t *testing.T) {
+	e := newEnv(t)
+	app := t.TempDir()
+	out := e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer")
+	contains(t, "init", out, "cairo-php8.4-linux-amd64 of cairophp/cairo v0.18.0 has no attestation: checked by its SHA-256 alone")
+	e = newEnv(t)
+	e.vars = append(e.vars, "CAIRO_REQUIRE_ATTESTATION=1")
+	app = t.TempDir()
+	contains(t, "init", e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer"), "the runtime is not installed yet")
+	e.fails(app, "has no attestation, and CAIRO_REQUIRE_ATTESTATION=1 refuses it", "install")
+	if _, err := os.Stat(filepath.Join(e.home, "runtimes", "v0.18.0", "php8.4", "cairo-runtime")); err == nil {
+		t.Error("a runtime that was refused is in the store")
+	}
 }

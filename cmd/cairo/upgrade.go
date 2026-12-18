@@ -43,7 +43,7 @@ func (c *cli) upgradeCLI(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tag, err := selfupdate.Upgrade(ctx, c.gh, exe, version, c.errw)
+	tag, err := selfupdate.Upgrade(ctx, c.gh, c.attest, exe, version, c.errw)
 	if err != nil {
 		return fmt.Errorf("upgrade --cli: %w", err)
 	}

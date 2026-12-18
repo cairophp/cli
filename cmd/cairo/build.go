@@ -17,6 +17,7 @@ import (
 
 	"github.com/cairophp/cli/internal/dockerrun"
 	"github.com/cairophp/cli/internal/lock"
+	"github.com/cairophp/cli/internal/release"
 	"github.com/cairophp/cli/internal/scaffold"
 )
 
@@ -48,6 +49,14 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
 		return errors.New("cairo build builds in Docker, and docker was not found")
+	}
+	// What the build starts from is the release's, checked as its runtime is.
+	from := img.Base
+	if img.Builder != "" {
+		from = img.Builder
+	}
+	if err := c.attest.Image(ctx, release.Runtime, l.Cairo, from); err != nil {
+		return err
 	}
 	b := &built{Kind: kindBinary, Inputs: inputsOf(l, p.file.Build), Cairo: l.Cairo, PHP: l.PHP}
 	if img.Builder != "" {

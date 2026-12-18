@@ -4,8 +4,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/cairophp/cli/main/install.sh | sh
 #
 # It downloads the newest release for this machine, checks it against the
-# release's SHA256SUMS, and puts it in $CAIRO_BIN (default: ~/.local/bin).
+# release's SHA256SUMS and, where GitHub's CLI (gh) is installed and signed
+# in, against the release's attestation: built by cairophp/cli's release
+# workflow. It puts it in $CAIRO_BIN (default: ~/.local/bin).
 # CAIRO_CLI_VERSION=v0.1.0 installs that release instead.
+# CAIRO_REQUIRE_ATTESTATION=1 installs nothing that was not checked so.
 set -eu
 
 repo=cairophp/cli
@@ -42,6 +45,28 @@ else
 fi
 if [ -z "$want" ] || [ "$got" != "$want" ]; then
   echo "install.sh: $asset does not match the release's SHA256SUMS: not installed" >&2
+  exit 1
+fi
+
+# Who built it: a release from before attestations has none, and a check
+# that cannot be made is said, unless CAIRO_REQUIRE_ATTESTATION=1.
+unchecked() {
+  if [ "${CAIRO_REQUIRE_ATTESTATION:-}" = 1 ]; then
+    echo "install.sh: $asset $1, and CAIRO_REQUIRE_ATTESTATION=1 refuses it: not installed" >&2
+    exit 1
+  fi
+  echo "install.sh: warning: $asset $1: checked by SHA256SUMS alone" >&2
+}
+if ! curl -fsSL -o "$tmp/attestation.sigstore.json" "$base/attestation.sigstore.json" 2>/dev/null; then
+  unchecked "has no attestation"
+elif ! command -v gh >/dev/null 2>&1; then
+  unchecked "could not be checked (install GitHub's CLI, gh, to check it)"
+elif ! gh auth status >/dev/null 2>&1; then
+  unchecked "could not be checked (gh is not signed in: gh auth login)"
+elif ! gh attestation verify "$tmp/$asset" --bundle "$tmp/attestation.sigstore.json" \
+    --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" >"$tmp/verify.log" 2>&1; then
+  cat "$tmp/verify.log" >&2
+  echo "install.sh: $asset is not vouched for by the release's attestation: not installed" >&2
   exit 1
 fi
 

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 
 	"github.com/cairophp/cli/internal/lock"
+	"github.com/cairophp/cli/internal/release"
 	"github.com/cairophp/cli/internal/store"
 )
 
@@ -41,9 +42,12 @@ func installCommand(ctx context.Context, c *cli, args []string) error {
 // image where the runtime runs in Docker.
 func (c *cli) install(ctx context.Context, l *lock.Lock) error {
 	if !store.Native() {
+		if err := c.attest.Image(ctx, release.Runtime, l.Cairo, l.Image); err != nil {
+			return err
+		}
 		return c.pull(ctx, l.Image)
 	}
-	path, err := store.Ensure(ctx, c.gh, l, c.errw)
+	path, err := store.Ensure(ctx, c.gh, c.attest, l, c.errw)
 	if err != nil {
 		return err
 	}

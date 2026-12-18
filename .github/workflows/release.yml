@@ -2,8 +2,10 @@ name: release
 # Run it from the Actions page ("Run workflow" on main, with the version)
 # or push a tag such as v0.1.0: it publishes a GitHub release with the CLI
 # for Linux, macOS and Windows on amd64 and arm64 (cairo-linux-amd64,
-# cairo-windows-amd64.exe), their SHA256SUMS, which install.sh and cairo
-# upgrade --cli check, and the tag's section of CHANGELOG.md as its notes.
+# cairo-windows-amd64.exe), their SHA256SUMS and their attestation
+# (attestation.sigstore.json: built by this workflow, signed by GitHub
+# through Sigstore), which install.sh and cairo upgrade --cli check, and the
+# tag's section of CHANGELOG.md as its notes.
 on:
   push:
     tags: ["v*"]
@@ -16,6 +18,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write       # the attestation's signing certificate
+  attestations: write
 
 env:
   TAG: ${{ inputs.version || github.ref_name }}
@@ -63,6 +67,13 @@ jobs:
           done
           (cd dist && sha256sum cairo-* > SHA256SUMS)
           [ "$(./dist/cairo-linux-amd64 version | head -n 1)" = "cairo CLI ${TAG#v} (linux/amd64)" ]
+      # One attestation for every binary, also on the release as a file,
+      # which `gh attestation verify --bundle` and cairo upgrade --cli read.
+      - id: attest
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: dist/cairo-*
+      - run: cp "${{ steps.attest.outputs.bundle-path }}" dist/attestation.sigstore.json
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
