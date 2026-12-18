@@ -7,6 +7,7 @@ package yamledit
 import (
 	"bytes"
 	"fmt"
+	"github.com/cairophp/cli/internal/atomicfile"
 	"os"
 	"slices"
 	"strings"
@@ -105,11 +106,7 @@ func (f *File) SetList(section, key string, values []string) error {
 
 // Save writes the document back, whole or not at all.
 func (f *File) Save() error {
-	tmp := f.path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(strings.Join(f.lines, "\n")), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, f.path)
+	return atomicfile.Write(f.path, []byte(strings.Join(f.lines, "\n")), 0o644)
 }
 
 // write puts the top-level entry key, as the document has it now, in the

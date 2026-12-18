@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The CLI looks for `cairo.yml` up the tree only through directories that
+  you or root own, and refuses a `cairo.yml` or `cairo.lock` that belongs
+  to another user, as git refuses a repository of another user's.
+- `cairo status`, `reload`, `drain`, `stop` and `logs` speak only to a
+  socket of yours in a directory that you alone may use, and `cairo logs`
+  writes control characters as text when its output is a terminal.
+- `cairo.yml` and `cairo.lock` are written through a temporary file with a
+  name of its own, and keep their mode.
+
 ## [0.1.1] - 2026-12-17
 
 ### Fixed
