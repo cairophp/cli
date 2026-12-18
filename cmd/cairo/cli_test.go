@@ -41,7 +41,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e := &env{t: t, gh: newFakeGitHub(t), home: t.TempDir()}
 	e.vars = append(os.Environ(),
-		"CAIRO_HOME="+e.home, "CAIRO_GITHUB_API="+e.gh.URL, "CAIRO_GITHUB_URL="+e.gh.URL,
+		"CAIRO_HOME="+e.home, "CAIRO_GITHUB_API="+e.gh.URL, "CAIRO_GITHUB_URL="+e.gh.URL, "CAIRO_REGISTRY_URL="+e.gh.URL,
 		"CAIRO_RUNTIME=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir())
 	return e
 }
@@ -113,7 +113,7 @@ func TestInitServeAndUpgrade(t *testing.T) {
 	out = e.must(app, "upgrade")
 	contains(t, "upgrade", out, "Cairo 0.19.0, PHP 8.4", "releases/tag/v0.19.0")
 	contains(t, "cairo.yml", read(t, filepath.Join(app, "cairo.yml")), `cairo: "0.19"`, "# The Cairo release")
-	contains(t, "cairo.lock", read(t, filepath.Join(app, "cairo.lock")), `"cairo": "v0.19.0"`, "cairo-php8.4-linux-amd64")
+	contains(t, "cairo.lock", read(t, filepath.Join(app, "cairo.lock")), `"cairo": "v0.19.0"`, "cairo-php8.4-linux-amd64", `"image": "ghcr.io/cairophp/cairo:0.19.0-php8.4@`+fakeDigest+`"`)
 	contains(t, "serve", e.must(app, "serve"), "runtime v0.19.0: serve")
 	contains(t, "upgrade", e.must(app, "upgrade"), "on Cairo 0.19.0 already")
 	contains(t, "version", e.must(app, "version"), "cairo CLI 0.1.0", "Cairo 0.19.0, PHP 8.4")
@@ -172,7 +172,7 @@ func TestExtensions(t *testing.T) {
 	}
 	contains(t, "serve", e.must(app, "serve"), "runtime v0.18.0: serve")
 	contains(t, "docker", e.must(app, "docker", "--force"), "Wrote Dockerfile")
-	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM ghcr.io/cairophp/cairo:0.18.0-php8.4\n")
+	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM ghcr.io/cairophp/cairo:0.18.0-php8.4@"+fakeDigest+"\n")
 }
 
 func TestSkillsOfTheAppsRelease(t *testing.T) {

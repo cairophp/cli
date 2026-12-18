@@ -25,6 +25,9 @@ type fakeGitHub struct {
 	*httptest.Server
 }
 
+// fakeDigest is what the fake registry says every image is.
+const fakeDigest = "sha256:" + "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
+
 func newFakeGitHub(t *testing.T) *fakeGitHub {
 	g := &fakeGitHub{files: map[string]map[string]map[string][]byte{}}
 	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
@@ -83,6 +86,15 @@ func (g *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	path := strings.Trim(r.URL.Path, "/")
+	// The registry of the images: a token, and the digest of any tag.
+	if path == "token" {
+		json.NewEncoder(w).Encode(map[string]string{"token": "t"})
+		return
+	}
+	if strings.HasPrefix(path, "v2/") && r.Header.Get("Authorization") == "Bearer t" {
+		w.Header().Set("Docker-Content-Digest", fakeDigest)
+		return
+	}
 	if repo, ok := strings.CutPrefix(path, "repos/"); ok {
 		repo = strings.TrimSuffix(repo, "/releases")
 		var list []map[string]any

@@ -123,7 +123,18 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 			return nil, err
 		}
 	}
-	return lock.For(tag, php, sums)
+	l, err := lock.For(tag, php, sums)
+	if err != nil {
+		return nil, err
+	}
+	// The image runs the app where the runtime cannot (macOS, Windows): by
+	// its digest, the same bytes on every machine, as the binaries are.
+	if digest, err := c.gh.ImageDigest(ctx, l.Image); err == nil {
+		l.Image += "@" + digest
+	} else {
+		fmt.Fprintf(c.errw, "The image is locked by its tag: its digest could not be read (%v)\n", err)
+	}
+	return l, nil
 }
 
 // bare is a tag without its v: 0.18.0.
