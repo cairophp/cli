@@ -134,7 +134,7 @@ func Image(tag, php string) string {
 
 // NativeImage is the image of the lock's release whose PHP loads extensions
 // that the app adds (the official PHP image's, Debian).
-func (l *Lock) NativeImage() string { return l.Image + "-trixie" }
+func (l *Lock) NativeImage() string { return Image(l.Cairo, l.PHP) + "-trixie" }
 
 // BuilderImage is the image that builds the lock's release with an app's
 // native functions in it; rust for one that has Rust.

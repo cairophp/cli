@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- `cairo install` locks the release's image by its digest as well as its
+  tag (`ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:...`), read from the
+  registry when the lock is written, so Docker mode and the generated
+  Dockerfile run the same image on every machine. Where the registry
+  cannot be read the image is locked by its tag, with a word.
 - `cairo.lock` is read only as `cairo install` writes it: a canonical
   release tag, a PHP version, the release's own file names with SHA-256
   sums, the release's skills and its image (by tag, or by tag and
