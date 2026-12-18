@@ -39,11 +39,16 @@ Usage:
   cairo logs [-f]                the server's last log lines
   cairo upgrade [VERSION]        move the app to a newer Cairo (cairo.yml, cairo.lock, skills, stubs)
   cairo upgrade --cli            replace this command with its newest release
-  cairo ext add [--pecl] NAME... add PHP extensions to the app's runtime (then cairo build)
+  cairo ext add NAME...          add PHP's own extensions to the app's runtime, pinned in cairo.lock
+  cairo ext add --pecl NAME[-VERSION]... | --pie VENDOR/PACKAGE [--version ^6.3] | --folder PATH
+                                 [--option --enable-x]...: from PECL, PIE (Packagist) or the app
+  cairo ext update [NAME...]     pin them again, to the newest that cairo.yml allows
   cairo ext remove NAME...       take them out again
-  cairo ext list                 the extensions of cairo.yml and of the runtime
-  cairo build                    build the app's own runtime: its extensions or native functions
-  cairo docker [--force]         write a Dockerfile and a .dockerignore for the app
+  cairo ext list | check         the app's extensions and the runtime's; composer.json's it lacks
+  cairo build [--debian] [--strict]
+                                 build the app's own runtime: its extensions and native functions
+  cairo docker [--scratch | --debian] [--strict] [--force]
+                                 write a Dockerfile and a .dockerignore for the app
   cairo gen [--out DIR] [-I DIR] FILE.proto...
   cairo stubs                    add cairophp/stubs of the app's Cairo for the IDE and PHPStan
   cairo skills publish [--laravel] [--symfony] [--dir DIR]...

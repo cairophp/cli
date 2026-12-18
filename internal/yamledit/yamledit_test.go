@@ -94,3 +94,39 @@ func TestAnEntryInTheMiddle(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A list of mappings grows at its end and loses items by their place; the
+// items around them stay as the file has them.
+func TestMappingsComeAndGo(t *testing.T) {
+	type pie struct {
+		Package string   `yaml:"package"`
+		Version string   `yaml:"version,omitempty"`
+		Options []string `yaml:"options,omitempty,flow"`
+	}
+	text := "cairo: \"0.18\"\n\nbuild:\n  pie:\n    - package: a/b\n      version: ${B_VERSION}\n"
+	added := edit(t, text, func(f *File) error {
+		return f.Append("build", "pie", pie{Package: "phpredis/phpredis", Version: ">=6.3", Options: []string{"--enable-redis-zstd"}})
+	})
+	want := "cairo: \"0.18\"\n\nbuild:\n  pie:\n    - package: a/b\n      version: ${B_VERSION}\n" +
+		"    - package: phpredis/phpredis\n      version: '>=6.3'\n      options: [--enable-redis-zstd]\n"
+	if added != want {
+		t.Fatalf("got\n%s\nwant\n%s", added, want)
+	}
+	first := edit(t, added, func(f *File) error { return f.Drop("build", "pie", func(i int) bool { return i == 1 }) })
+	if first != text {
+		t.Fatalf("got\n%s\nwant\n%s", first, text)
+	}
+	none := edit(t, first, func(f *File) error { return f.Drop("build", "pie", func(int) bool { return true }) })
+	if none != "cairo: \"0.18\"\n" {
+		t.Fatalf("got %q", none)
+	}
+	if _, err := Open(filepath.Join(t.TempDir(), "none.yml")); err == nil {
+		t.Error("a file that is not there was opened")
+	}
+	path := filepath.Join(t.TempDir(), "cairo.yml")
+	os.WriteFile(path, []byte("build:\n  pie: a/b\n"), 0o644)
+	f, _ := Open(path)
+	if err := f.Append("build", "pie", pie{Package: "c/d"}); err == nil {
+		t.Error("a scalar was taken for a list")
+	}
+}

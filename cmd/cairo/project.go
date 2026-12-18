@@ -92,10 +92,12 @@ func (c *cli) locked(ctx context.Context, p *project) (*lock.Lock, error) {
 	if l != nil && l.Follows(p.file.Cairo, p.file.PHP) {
 		return l, nil
 	}
-	l, err = c.resolve(ctx, p.file.Cairo, p.file.PHP)
+	fresh, err := c.resolve(ctx, p.file.Cairo, p.file.PHP)
 	if err != nil {
 		return nil, err
 	}
+	c.keepPins(l, fresh)
+	l = fresh
 	if err := l.Write(p.lockPath()); err != nil {
 		return nil, err
 	}

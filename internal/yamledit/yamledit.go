@@ -81,25 +81,88 @@ func (f *File) List(section, key string) []string {
 // empty (and the section with it when nothing else is in it).
 func (f *File) SetList(section, key string, values []string) error {
 	if len(values) == 0 {
-		s := find(f.root(), section)
-		if s == nil {
-			return nil
-		}
-		remove(s, key)
-		if len(s.Content) == 0 {
-			return f.drop(section)
-		}
-		return f.write(section)
+		return f.removeKey(section, key)
 	}
-	s := entry(f.root(), section, yaml.MappingNode)
-	if s.Kind != yaml.MappingNode {
-		return fmt.Errorf("%s: %s is not a section", f.path, section)
+	l, err := f.list(section, key)
+	if err != nil {
+		return err
 	}
-	l := entry(s, key, yaml.SequenceNode)
 	l.Kind, l.Tag, l.Value, l.Style = yaml.SequenceNode, "!!seq", "", 0
 	l.Content = nil
 	for _, v := range values {
 		l.Content = append(l.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
+	}
+	return f.write(section)
+}
+
+// Append adds v, written as YAML (a struct by its yaml tags), at the end of
+// the list at section.key; the items before it stay as they are.
+func (f *File) Append(section, key string, v any) error {
+	var n yaml.Node
+	if err := n.Encode(v); err != nil {
+		return err
+	}
+	l, err := f.list(section, key)
+	if err != nil {
+		return err
+	}
+	if l.Kind != yaml.SequenceNode {
+		l.Kind, l.Tag, l.Value, l.Style = yaml.SequenceNode, "!!seq", "", 0
+	}
+	l.Content = append(l.Content, &n)
+	return f.write(section)
+}
+
+// Drop removes the items of the list at section.key whose index drop
+// names, and the key when none is left (the section with it when nothing
+// else is in it).
+func (f *File) Drop(section, key string, drop func(i int) bool) error {
+	s := find(f.root(), section)
+	if s == nil || s.Kind != yaml.MappingNode {
+		return nil
+	}
+	l := find(s, key)
+	if l == nil || l.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var kept []*yaml.Node
+	for i, n := range l.Content {
+		if !drop(i) {
+			kept = append(kept, n)
+		}
+	}
+	switch len(kept) {
+	case len(l.Content):
+		return nil
+	case 0:
+		return f.removeKey(section, key)
+	}
+	l.Content = kept
+	return f.write(section)
+}
+
+// list is the node of the list at section.key, made where there is none.
+func (f *File) list(section, key string) (*yaml.Node, error) {
+	s := entry(f.root(), section, yaml.MappingNode)
+	if s.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s: %s is not a section", f.path, section)
+	}
+	l := entry(s, key, yaml.SequenceNode)
+	if l.Kind != yaml.SequenceNode && !(l.Kind == yaml.ScalarNode && l.Tag == "!!null") {
+		return nil, fmt.Errorf("%s: %s.%s is not a list", f.path, section, key)
+	}
+	return l, nil
+}
+
+// removeKey removes section.key, and the section when nothing else is in it.
+func (f *File) removeKey(section, key string) error {
+	s := find(f.root(), section)
+	if s == nil {
+		return nil
+	}
+	remove(s, key)
+	if len(s.Content) == 0 {
+		return f.drop(section)
 	}
 	return f.write(section)
 }

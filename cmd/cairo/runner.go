@@ -39,26 +39,34 @@ func (c *cli) runnerFor(ctx context.Context, p *project) (*runner, error) {
 	if err != nil {
 		return nil, err
 	}
-	if needsBuild(p.file.Build) {
-		if b == nil || b.Inputs != inputsOf(l, p.file.Build) {
-			return nil, errors.New("cairo.yml's build: is not built, or has changed since: run cairo build")
-		}
-	} else {
-		b = nil
+	if !needsBuild(p.file.Build) {
+		return c.releaseRunner(ctx, p, l)
 	}
-	switch {
-	case b != nil && b.Kind == kindImage:
+	if b == nil || b.Inputs != inputsOf(l, p.file.Build) {
+		return nil, errNotBuilt
+	}
+	if b.Kind == kindImage {
 		r.image = b.Image
-	case b != nil:
-		r.binary = p.statePath(builtBin)
-		if !store.Native() {
-			r.image = l.Image
-		}
-	case store.Native():
-		r.binary, err = store.Ensure(ctx, c.gh, c.attest, l, c.errw)
-	default:
+		return r, nil
+	}
+	r.binary = p.statePath(builtBin)
+	if !store.Native() {
 		r.image = l.Image
 	}
+	return r, nil
+}
+
+var errNotBuilt = errors.New("cairo.yml's build: is not built, or has changed since: run cairo build")
+
+// releaseRunner is the release's runtime, downloaded where it is not there.
+func (c *cli) releaseRunner(ctx context.Context, p *project, l *lock.Lock) (*runner, error) {
+	r := &runner{p: p, l: l}
+	if !store.Native() {
+		r.image = l.Image
+		return r, nil
+	}
+	var err error
+	r.binary, err = store.Ensure(ctx, c.gh, c.attest, l, c.errw)
 	return r, err
 }
 

@@ -75,6 +75,7 @@ func (c *cli) upgradeApp(ctx context.Context, p *project, spec string) error {
 	if err := pinVersion(p, spec, l); err != nil {
 		return err
 	}
+	c.keepPins(old, l)
 	if err := l.Write(p.lockPath()); err != nil {
 		return err
 	}

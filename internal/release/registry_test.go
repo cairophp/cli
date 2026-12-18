@@ -2,8 +2,11 @@ package release
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -60,6 +63,52 @@ func TestImageDigestOfDockerHub(t *testing.T) {
 	for _, image := range []string{"evil.example/x:1", "composer", "Composer:2", "composer:2/x"} {
 		if _, err := c.ImageDigest(context.Background(), image); err == nil {
 			t.Errorf("%s was looked up", image)
+		}
+	}
+}
+
+// The labels are those of the image's configuration, of the Linux image
+// for this machine where the tag names a list of them; by the digest where
+// the image has one.
+func TestImageLabels(t *testing.T) {
+	cfg := "sha256:" + strings.Repeat("c", 64)
+	mine := "sha256:" + strings.Repeat("1", 64)
+	other := "sha256:" + strings.Repeat("2", 64)
+	pinned := "sha256:" + strings.Repeat("3", 64)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			w.Write([]byte(`{"token":"t"}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer t" {
+			http.Error(w, "no token", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v2/cairophp/cairo-builder/manifests/0.19.0-php8.4", "/v2/cairophp/cairo-builder/manifests/" + pinned:
+			fmt.Fprintf(w, `{"manifests":[{"digest":%q,"platform":{"os":"unknown","architecture":"unknown"}},`+
+				`{"digest":%q,"platform":{"os":"linux","architecture":"s390x"}},{"digest":%q,"platform":{"os":"linux","architecture":%q}}]}`,
+				other, other, mine, runtime.GOARCH)
+		case "/v2/cairophp/cairo-builder/manifests/" + mine:
+			fmt.Fprintf(w, `{"config":{"digest":%q}}`, cfg)
+		case "/v2/cairophp/cairo-builder/blobs/" + cfg:
+			w.Write([]byte(`{"config":{"Labels":{"io.cairophp.cairo-build":"2"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("CAIRO_REGISTRY_URL", srv.URL)
+	c := &Client{HTTP: srv.Client()}
+	for _, image := range []string{"ghcr.io/cairophp/cairo-builder:0.19.0-php8.4", "ghcr.io/cairophp/cairo-builder:0.19.0-php8.4@" + pinned} {
+		labels, err := c.ImageLabels(context.Background(), image)
+		if err != nil || labels["io.cairophp.cairo-build"] != "2" {
+			t.Errorf("%s: %v, %v", image, labels, err)
+		}
+	}
+	for _, image := range []string{"ghcr.io/cairophp/cairo-builder:0.18.0-php8.4", "ghcr.io/cairophp/cairo-builder:0.19.0-php8.4@sha256:x"} {
+		if _, err := c.ImageLabels(context.Background(), image); err == nil {
+			t.Errorf("%s: labels of an image the registry does not have", image)
 		}
 	}
 }

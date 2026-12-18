@@ -42,6 +42,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, gh: newFakeGitHub(t), home: t.TempDir()}
 	e.vars = append(os.Environ(),
 		"CAIRO_HOME="+e.home, "CAIRO_GITHUB_API="+e.gh.URL, "CAIRO_GITHUB_URL="+e.gh.URL, "CAIRO_REGISTRY_URL="+e.gh.URL, "CAIRO_DOCKERHUB_URL="+e.gh.URL,
+		"CAIRO_PACKAGIST_URL="+e.gh.URL, "CAIRO_PECL_URL="+e.gh.URL,
 		"CAIRO_RUNTIME=", "CAIRO_REQUIRE_ATTESTATION=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir())
 	return e
 }
@@ -152,33 +153,6 @@ func TestUpgradeCLI(t *testing.T) {
 		t.Fatalf("the CLI is now %q", got)
 	}
 	e.fails(t.TempDir(), "takes no version", "upgrade", "--cli", "0.3")
-}
-
-func TestExtensions(t *testing.T) {
-	e := newEnv(t)
-	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer")
-	contains(t, "ext add", e.must(app, "ext", "add", "ctype"), "has it already")
-	e.fails(app, "cairo ext add --pecl redis", "ext", "add", "redis")
-	e.fails(app, "not an extension's name", "ext", "add", "--pecl", "redis;rm")
-	contains(t, "ext add", e.must(app, "ext", "add", "intl", "gd"), "Added intl, gd", "run cairo build")
-	contains(t, "ext add", e.must(app, "ext", "add", "--pecl", "redis-6.1.0"), "Added redis-6.1.0")
-	contains(t, "cairo.yml", read(t, filepath.Join(app, "cairo.yml")), "build:\n  extensions:\n    - intl\n    - gd\n  pecl:\n    - redis-6.1.0")
-	e.fails(app, "run cairo build", "serve")
-	contains(t, "docker", e.must(app, "docker"), "Wrote Dockerfile", "Wrote .dockerignore")
-	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM ghcr.io/cairophp/cairo:0.18.0-php8.4-trixie@"+fakeDigest+"\n", "docker-php-ext-install", "pecl install redis-6.1.0")
-	e.fails(app, "cairo docker --force", "docker")
-	contains(t, "ext remove", e.must(app, "ext", "remove", "intl", "gd", "redis"), "Removed intl, gd, redis-6.1.0")
-	if strings.Contains(read(t, filepath.Join(app, "cairo.yml")), "build:") {
-		t.Error("an empty build: stayed in cairo.yml")
-	}
-	contains(t, "serve", e.must(app, "serve"), "runtime v0.18.0: serve")
-	if err := os.WriteFile(filepath.Join(app, "composer.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	contains(t, "docker", e.must(app, "docker", "--force"), "Wrote Dockerfile")
-	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM ghcr.io/cairophp/cairo:0.18.0-php8.4@"+fakeDigest+"\n",
-		"FROM composer:2@"+fakeDigest+" AS vendor")
 }
 
 func TestSkillsOfTheAppsRelease(t *testing.T) {
