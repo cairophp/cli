@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -66,21 +67,34 @@ func (c *cli) buildBinary(ctx context.Context, p *project, img scaffold.Image) e
 	if err := os.MkdirAll(filepath.Dir(p.statePath(builtBin)), 0o755); err != nil {
 		return err
 	}
-	out := "/app/" + stateDir + "/" + builtBin
-	args := []string{"run", "--rm", "-v", p.dir + ":/app", "--", img.Builder}
+	owner := ""
 	if runtime.GOOS == "linux" {
-		// The builder runs as root: the binary is handed to the user.
-		owner := strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
-		args = []string{"run", "--rm", "-v", p.dir + ":/app", "-e", "CAIRO_OWNER=" + owner, "--entrypoint", "/bin/sh", "--", img.Builder,
-			"-c", `set -e; /src/scripts/cairo-build "$@"; chown "$CAIRO_OWNER" ` + out, "cairo-build"}
+		owner = strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
 	}
-	args = append(append(args, img.Build...), "-o", out)
+	args := builderRun(p.dir, filepath.Dir(p.statePath(builtBin)), img, owner)
 	fmt.Fprintf(c.errw, "Building the app's runtime with %s\n", img.Builder)
 	if err := c.docker(ctx, nil, args...); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "Built %s: cairo serve runs it\n", relTo(p.dir, p.statePath(builtBin)))
 	return nil
+}
+
+// builderRun is the docker run of the builder for the app in dir, whose
+// binary is written into bin. The app is read-only in there and bin alone
+// is written: the builder runs the build scripts of the app's crates and
+// modules, as root, and they have no business in the app's files (its
+// .git/hooks, its vendor/). owner (uid:gid, on Linux) is given the binary.
+func builderRun(dir, bin string, img scaffold.Image, owner string) []string {
+	out := "/app/" + stateDir + "/" + builtBin
+	args := []string{"run", "--rm", "-v", dir + ":/app:ro", "-v", bin + ":" + path.Dir(out)}
+	if owner == "" {
+		args = append(args, "--", img.Builder)
+	} else {
+		args = append(args, "-e", "CAIRO_OWNER="+owner, "--entrypoint", "/bin/sh", "--", img.Builder,
+			"-c", `set -e; /src/scripts/cairo-build "$@"; chown "$CAIRO_OWNER" `+out, "cairo-build")
+	}
+	return append(append(args, img.Build...), "-o", out)
 }
 
 // buildImage builds the native image with the app's extensions, and says
