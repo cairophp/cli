@@ -61,7 +61,20 @@ each file of it that the CLI downloads, so every machine of the app runs the
 same bytes. Commit both. A command writes the lock when it is missing or when
 `cairo.yml` asks for another release than the lock has. Every download is
 checked against the release's `SHA256SUMS`, and the runtime of the lock is
-checked against the lock by `cairo install` and `cairo doctor`.
+checked against the lock before it runs.
+
+Every runtime the CLI installs, and the CLI itself on `cairo upgrade --cli`,
+is also checked against its release's attestation: signed through Sigstore
+by GitHub, it says the file was built by the repository's release workflow
+for that release (`release.yml` on the tag, or on main for a release run by
+hand). The attestation is the release's `attestation.sigstore.json`, or
+GitHub's attestations API. In Docker the image of the lock is checked the
+same way, by its digest (`image.yml`). A file that an attestation does not
+vouch for is refused. Releases from before attestations (Cairo up to
+0.18, the CLI up to 0.1) have none: they are installed with a warning, as
+is a file whose check could not be made (GitHub or Sigstore cannot be
+reached). `CAIRO_REQUIRE_ATTESTATION=1` refuses both. Sigstore's roots are
+kept in `$CAIRO_HOME/sigstore`.
 
 ## Commands
 
@@ -74,7 +87,7 @@ checked against the lock by `cairo install` and `cairo doctor`.
 | `cairo reload`, `cairo drain`, `cairo stop` | New code without a restart; stop taking new requests (the readiness endpoint answers 503); stop the server. |
 | `cairo logs [-f]` | The server's last 1,000 log lines, and with `-f` the new ones. |
 | `cairo upgrade [VERSION]` | Moves the app to the newest Cairo, or to `VERSION`: `cairo.yml` (as precise as it was: `0.19` or `0.19.1`), `cairo.lock`, the runtime, the skills the app published and the stubs it requires. |
-| `cairo upgrade --cli` | Replaces this command with its newest release, checked against the release's `SHA256SUMS`. It changes nothing of the app. |
+| `cairo upgrade --cli` | Replaces this command with its newest release, checked against the release's `SHA256SUMS` and its attestation. It changes nothing of the app. |
 | `cairo ext add [--pecl] NAME...` | Adds PHP extensions to `cairo.yml`'s `build:`; an extension the runtime has already is not added. `cairo ext remove` takes them out, `cairo ext list` shows both lists and the runtime's own. |
 | `cairo build` | Builds the app's own runtime from `build:` in Docker: the release's binary with the app's native functions in it (`build.go`, `build.rust`, through `ghcr.io/cairophp/cairo-builder`), or the release's Debian image with the app's extensions. `cairo serve` then runs it, and refuses to run without it when `build:` changed since. |
 | `cairo docker` | Writes the app's `Dockerfile` (Composer's packages, the app's own runtime, `CAIRO_LISTEN=:8080`) and a `.dockerignore`. |
@@ -90,6 +103,7 @@ checked against the lock by `cairo install` and `cairo doctor`.
 |----------|--------|
 | `CAIRO_HOME` | Where the runtimes and the skills are kept (default `~/.cairo`) |
 | `CAIRO_RUNTIME=docker` | Run the runtime in Docker on Linux too |
+| `CAIRO_REQUIRE_ATTESTATION` | `1`: install nothing whose attestation was not checked (a release from before attestations, or GitHub or Sigstore out of reach) |
 | `GITHUB_TOKEN` | Sent to GitHub's API alone, for its rate limit; never with a download |
 | `CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL` | A mirror of GitHub's API and downloads |
 

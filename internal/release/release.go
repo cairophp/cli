@@ -228,12 +228,37 @@ func (c *Client) open(ctx context.Context, url string, api bool) (io.ReadCloser,
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("GET %s: %w", url, ErrNotFound)
+		}
 		if resp.StatusCode == http.StatusForbidden && api {
 			return nil, fmt.Errorf("GET %s: %s (GitHub's limit for unauthenticated calls? set GITHUB_TOKEN)", url, resp.Status)
 		}
 		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
 	}
 	return resp.Body, nil
+}
+
+// ErrNotFound is the answer for what is not there.
+var ErrNotFound = errors.New("not found")
+
+// Small reads an asset of a release that is at most max bytes.
+func (c *Client) Small(ctx context.Context, repo, tag, asset string, max int64) ([]byte, error) {
+	body, err := c.open(ctx, c.assetURL(repo, tag, asset), false)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	b, err := io.ReadAll(io.LimitReader(body, max+1))
+	if err == nil && int64(len(b)) > max {
+		err = fmt.Errorf("%s of %s %s: larger than %d bytes", asset, repo, tag, max)
+	}
+	return b, err
+}
+
+// Get reads the JSON of GitHub's API at path (repos/...) into v.
+func (c *Client) Get(ctx context.Context, path string, v any) error {
+	return c.getJSON(ctx, c.API+"/"+path, v)
 }
 
 // Timeout is the time a download may take.

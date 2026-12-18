@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -89,6 +90,10 @@ func (c *cli) publishSkills(ctx context.Context, p *project, l *lock.Lock, keep,
 		ctx, cancel := context.WithTimeout(ctx, release.Timeout)
 		defer cancel()
 		if err := c.gh.Fetch(ctx, release.Runtime, l.Cairo, l.Skills.Name, l.Skills.SHA256, archive, maxSkills); err != nil {
+			return err
+		}
+		if err := c.attest.File(ctx, release.Runtime, l.Cairo, l.Skills.Name, archive); err != nil {
+			os.Remove(archive)
 			return err
 		}
 	}

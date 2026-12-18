@@ -13,10 +13,13 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
+	"github.com/cairophp/cli/internal/attest"
 	"github.com/cairophp/cli/internal/release"
 	"github.com/cairophp/cli/internal/selfupdate"
+	"github.com/cairophp/cli/internal/store"
 )
 
 // version is the CLI's, set by the release build (-X main.version), or
@@ -58,6 +61,8 @@ type cli struct {
 	out  io.Writer
 	errw io.Writer
 	gh   *release.Client
+	// attest checks what is downloaded against its release's attestation.
+	attest *attest.Checker
 }
 
 type command func(ctx context.Context, c *cli, args []string) error
@@ -89,7 +94,8 @@ func main() {
 		selfupdate.Clean(exe)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, &cli{out: os.Stdout, errw: os.Stderr, gh: release.New()}, os.Args[1:])
+	gh := release.New()
+	err := run(ctx, &cli{out: os.Stdout, errw: os.Stderr, gh: gh, attest: attest.New(gh, os.Stderr, sigstoreCache())}, os.Args[1:])
 	stop()
 	var exit exitError
 	switch {
@@ -122,3 +128,12 @@ func run(ctx context.Context, c *cli, args []string) error {
 type exitError int
 
 func (e exitError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
+// sigstoreCache is where TUF keeps Sigstore's roots: beside the runtimes.
+func sigstoreCache() string {
+	home, err := store.Home()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "sigstore")
+}
