@@ -36,7 +36,14 @@ type Lock struct {
 	Assets map[string]Asset `json:"assets"`
 	Skills *Asset           `json:"skills,omitempty"` // none before Cairo 0.18
 	Image  string           `json:"image"`            // the release's image of that PHP
+	// The release's other images of that PHP by their digests, by kind
+	// (ImageKinds), where the registry had them when the lock was made.
+	Images map[string]string `json:"images,omitempty"`
 }
+
+// ImageKinds are the release's other images that a lock names: the native
+// image and the two builders.
+var ImageKinds = []string{"native", "builder", "builder-rust"}
 
 // Asset is a file of the release and its SHA-256.
 type Asset struct {
@@ -87,17 +94,22 @@ func (l *Lock) check() error {
 	if s := l.Skills; s != nil && (s.Name != SkillsAsset || !sha256RE.MatchString(s.SHA256)) {
 		return errors.New("the skills are not the release's")
 	}
-	if !l.imageIsTheRelease() {
+	if !named(l.Image, Image(l.Cairo, l.PHP), false) {
 		return fmt.Errorf("the image %q is not the release's", l.Image)
+	}
+	for kind, image := range l.Images {
+		if !slices.Contains(ImageKinds, kind) || !named(image, l.Tagged(kind), true) {
+			return fmt.Errorf("the image %q is not the release's", image)
+		}
 	}
 	return nil
 }
 
-// imageIsTheRelease says whether the lock's image is that of its release,
-// by its tag, or by its tag and digest.
-func (l *Lock) imageIsTheRelease() bool {
-	tagged, digest, pinned := strings.Cut(l.Image, "@sha256:")
-	return tagged == Image(l.Cairo, l.PHP) && (!pinned || sha256RE.MatchString(digest))
+// named says whether image is tagged, by its tag or by its tag and digest
+// (only the latter where pinned).
+func named(image, tagged string, pinned bool) bool {
+	t, digest, has := strings.Cut(image, "@sha256:")
+	return t == tagged && (has || !pinned) && (!has || sha256RE.MatchString(digest))
 }
 
 // Write writes the lock to path, whole or not at all.
@@ -134,16 +146,34 @@ func Image(tag, php string) string {
 
 // NativeImage is the image of the lock's release whose PHP loads extensions
 // that the app adds (the official PHP image's, Debian).
-func (l *Lock) NativeImage() string { return Image(l.Cairo, l.PHP) + "-trixie" }
+func (l *Lock) NativeImage() string { return l.image("native") }
 
 // BuilderImage is the image that builds the lock's release with an app's
 // native functions in it; rust for one that has Rust.
 func (l *Lock) BuilderImage(rust bool) string {
-	img := "ghcr.io/cairophp/cairo-builder:" + strings.TrimPrefix(l.Cairo, "v") + "-php" + l.PHP
 	if rust {
-		img += "-rust"
+		return l.image("builder-rust")
 	}
-	return img
+	return l.image("builder")
+}
+
+// image is the release's image of kind, by its digest where the lock has it.
+func (l *Lock) image(kind string) string {
+	if image, ok := l.Images[kind]; ok {
+		return image
+	}
+	return l.Tagged(kind)
+}
+
+// Tagged is the tag of the release's image of kind.
+func (l *Lock) Tagged(kind string) string {
+	switch kind {
+	case "native":
+		return Image(l.Cairo, l.PHP) + "-trixie"
+	case "builder-rust":
+		return l.Tagged("builder") + "-rust"
+	}
+	return "ghcr.io/cairophp/cairo-builder:" + strings.TrimPrefix(l.Cairo, "v") + "-php" + l.PHP
 }
 
 // PHPs are the PHP versions a release has runtimes for, oldest first.

@@ -134,6 +134,19 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 	} else {
 		fmt.Fprintf(c.errw, "The image is locked by its tag: its digest could not be read (%v)\n", err)
 	}
+	// The native image and the builders the same way. A release before the
+	// builders has none of them, so one that is missing is no warning.
+	for _, kind := range lock.ImageKinds {
+		image := l.Tagged(kind)
+		if digest, err := c.gh.ImageDigest(ctx, image); err == nil {
+			if l.Images == nil {
+				l.Images = map[string]string{}
+			}
+			l.Images[kind] = image + "@" + digest
+		} else if !errors.Is(err, release.ErrNoSuchImage) {
+			fmt.Fprintf(c.errw, "%s is locked by its tag: its digest could not be read (%v)\n", image, err)
+		}
+	}
 	return l, nil
 }
 

@@ -23,6 +23,12 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 		"a flag for an image":     func(l *Lock) { l.Image = "--privileged" },
 		"a line in the image":     func(l *Lock) { l.Image = Image(l.Cairo, l.PHP) + "\nRUN id" },
 		"another image":           func(l *Lock) { l.Image = "evil/cairo:0.18.0-php8.4" },
+		"another native image":    func(l *Lock) { l.Images = map[string]string{"native": "evil/x:1@sha256:" + sum("a")} },
+		"a builder by its tag":    func(l *Lock) { l.Images = map[string]string{"builder": l.Tagged("builder")} },
+		"a builder for another": func(l *Lock) {
+			l.Images = map[string]string{"builder": l.Tagged("builder-rust") + "@sha256:" + sum("a")}
+		},
+		"another kind of image": func(l *Lock) { l.Images = map[string]string{"base": l.Tagged("native") + "@sha256:" + sum("a")} },
 	} {
 		l := *good
 		l.Assets = map[string]Asset{}
@@ -40,6 +46,7 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 	}
 	pinned := *good
 	pinned.Image += "@sha256:" + sum("a")
+	pinned.Images = map[string]string{"native": pinned.Tagged("native") + "@sha256:" + sum("b")}
 	path := filepath.Join(t.TempDir(), Name)
 	pinned.Write(path)
 	if _, err := Read(path); err != nil {
@@ -48,5 +55,8 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "@sha256:") {
 		t.Error("the digest was not written")
+	}
+	if got, _ := Read(path); got.NativeImage() != pinned.Images["native"] || got.BuilderImage(false) != got.Tagged("builder") {
+		t.Errorf("native %s, builder %s", got.NativeImage(), got.BuilderImage(false))
 	}
 }
