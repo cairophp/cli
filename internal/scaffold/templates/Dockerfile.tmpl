@@ -15,29 +15,60 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 COPY . .
 RUN composer dump-autoload --optimize --no-dev --no-scripts
 {{- end}}
-{{- if .Builder}}
+{{- template "stages" .}}
+{{- if .Scratch}}
 
-# Cairo with the app's native functions compiled in (cairo.yml's build:).
-FROM {{.Builder}} AS runtime
-COPY . /app
-RUN {{.BuildCommand}}
+# What the image has besides the app: Cairo, the certificates of the
+# authorities it trusts, its licenses and /tmp.
+FROM {{.Base}} AS rootfs
+USER root
+{{- if .Runtime}}
+COPY --from=runtime {{.Out}} /usr/local/bin/cairo
 {{- end}}
+RUN mkdir -p /rootfs/etc/ssl/certs /rootfs/tmp /rootfs/app /rootfs/usr/local/bin /rootfs/usr/share/licenses \
+    && cp /etc/ssl/certs/ca-certificates.crt /rootfs/etc/ssl/certs/ \
+    && ln -s certs/ca-certificates.crt /rootfs/etc/ssl/cert.pem \
+    && cp -R /usr/share/licenses/cairo /rootfs/usr/share/licenses/ \
+    && cp /usr/local/bin/cairo /rootfs/usr/local/bin/ \
+    && ln -s cairo /rootfs/usr/local/bin/php \
+    && ln -s cairo /rootfs/usr/local/bin/cairo-runtime \
+    && chmod 1777 /rootfs/tmp \
+    && chown 1000:1000 /rootfs/app
 
-FROM {{.Base}}
-{{- template "extensions" .}}
-{{- if .Builder}}
-COPY --from=runtime /out/cairo /usr/local/bin/cairo
+# Nothing but Cairo and the app: no shell, no package manager.
+FROM scratch
+COPY --from=rootfs /rootfs/ /
+ENV PATH=/usr/local/bin
+{{- if .Composer}}
+COPY --from=vendor --chown=1000:1000 /app /app
+{{- else}}
+COPY --chown=1000:1000 . /app
+{{- end}}
+WORKDIR /app
+USER 1000:1000
+{{- else}}
+
+FROM {{.From}}
+{{- range .DebianFinal}}
+{{.}}
+{{- end}}
+{{- if .Runtime}}
+COPY --from=runtime {{.Out}} /usr/local/bin/cairo
 {{- end}}
 {{- if .Composer}}
 COPY --from=vendor --chown=cairo:cairo /app /app
 {{- else}}
 COPY --chown=cairo:cairo . /app
 {{- end}}
+{{- end}}
 {{- if .Laravel}}
-RUN php artisan package:discover --ansi
+RUN ["php","artisan","package:discover","--ansi"]
 {{- end}}
 # cairo.yml's server listens on CAIRO_LISTEN, which is the machine's own
 # address unless this sets it.
 ENV CAIRO_LISTEN=:8080
 EXPOSE 8080
+{{- if .Scratch}}
+ENTRYPOINT ["cairo"]
+{{- end}}
 CMD ["serve"]

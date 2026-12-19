@@ -13,9 +13,9 @@ import (
 
 // The builder sees the app read-only and writes only the binary's folder.
 func TestBuilderRunMountsTheAppReadOnly(t *testing.T) {
-	img := scaffold.Image{Builder: "builder", Build: []string{"--with", "/app/go/x"}}
+	r := &scaffold.Runtime{Builder: "builder", Legacy: true, Args: []string{"--with", "/app/go/x"}}
 	for _, owner := range []string{"", "1000:1000"} {
-		args := builderRun("/home/me/app", "/home/me/app/.cairo/bin", img, owner)
+		args := builderRun("/home/me/app", "/home/me/app/.cairo/bin", r, owner)
 		line := strings.Join(args, " ")
 		if !slices.Contains(args, "/home/me/app:/app:ro") || !slices.Contains(args, "/home/me/app/.cairo/bin:/app/.cairo/bin") {
 			t.Errorf("owner %q: %s", owner, line)
@@ -36,7 +36,7 @@ func TestBuilderMountsInDocker(t *testing.T) {
 	bin := filepath.Join(app, ".cairo", "bin")
 	os.MkdirAll(bin, 0o777)
 	os.Chmod(bin, 0o777)
-	args := builderRun(app, bin, scaffold.Image{Builder: "alpine:3.20"}, "")
+	args := builderRun(app, bin, &scaffold.Runtime{Builder: "alpine:3.20", Legacy: true}, "")
 	i := slices.Index(args, "--")
 	run := append(append([]string{}, args[:i]...), "--entrypoint", "sh", "--", "alpine:3.20", "-c",
 		"touch /app/.git-hook 2>/dev/null && echo app-written; touch /app/.cairo/bin/cairo-runtime && echo bin-written")

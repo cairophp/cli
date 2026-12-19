@@ -20,16 +20,18 @@ the runtime never read a file differently. It is pure Go (`CGO_ENABLED=0`).
 
 | Path | What lives there |
 |------|------------------|
-| `cmd/cairo/` | The commands, a file each: `main.go` (the table of commands), `project.go` (finding the app, the lock), `runner.go` (the runtime on the machine or in Docker), `exec_unix.go`, `exec_windows.go`, `forward.go` (serve, php, funcs), `install.go`, `init.go`, `composer.go`, `admin.go` (status, reload, drain, stop, logs: the socket, or `cairo admin` in the app's container), `upgrade.go`, `ext.go`, `build.go`, `build_state.go` (`.cairo/build.json`), `image.go`, `docker.go`, `skills.go`, `stubs.go`, `gen.go`, `doctor.go`, `version.go` |
-| `cmd/cairo/cli_test.go`, `fakegh_test.go` | End-to-end tests: the built CLI against a fake GitHub whose runtime is a shell script that says how it was run |
-| `internal/release/` | GitHub's releases: the list, which one a version names, `SHA256SUMS`, and downloads that are kept only when their SHA-256 is the sum's |
+| `cmd/cairo/` | The commands, a file each: `main.go` (the table of commands), `project.go` (finding the app, the lock), `runner.go` (the runtime on the machine or in Docker), `exec_unix.go`, `exec_windows.go`, `forward.go` (serve, php, funcs), `install.go`, `init.go`, `composer.go`, `admin.go` (status, reload, drain, stop, logs: the socket, or `cairo admin` in the app's container), `upgrade.go`, `ext.go` (ext add, and writing the pins), `ext_update.go`, `ext_list.go` (ext list, ext check), `pins.go` (what `build:` names against the pins of `cairo.lock`), `build.go`, `build_context.go` (what Docker is sent: the pins and the folders a build names), `build_state.go` (`.cairo/build.json`), `image.go` (which image builds what, read from its labels), `docker.go`, `skills.go`, `stubs.go`, `gen.go`, `doctor.go`, `version.go` |
+| `cmd/cairo/cli_test.go`, `ext_test.go`, `fakegh_test.go` | End-to-end tests: the built CLI against a fake GitHub (and Packagist, PECL and the registry) whose runtime is a shell script that says how it was run, and a fake `docker` that keeps the Dockerfile and context it was given |
+| `internal/release/` | GitHub's releases: the list, which one a version names, `SHA256SUMS`, and downloads that are kept only when their SHA-256 is the sum's; the registry's digests of images and their labels (`labels.go`) |
+| `internal/extpin/` | Pins an extension of `build:` for `cairo.lock`: PECL's stable release and the SHA-256 of its archive, a PIE package's release from Packagist's metadata (checked with `phpext` before anything is downloaded) with its commit and the hash of its files, a folder's extension, and Packagist's advisories. Each source is unpacked through `phpext.Unpack` and its `config.m4` read; no code of it runs |
+| `internal/archivetest/` | Archives for the tests, made in memory |
 | `internal/lock/` | `cairo.lock`, and the names of a release's files and images |
 | `internal/store/` | The runtimes in `$CAIRO_HOME` |
 | `internal/selfupdate/` | `cairo upgrade --cli` |
 | `internal/dockerrun/` | The `docker run` of the runtime, and the ports of `cairo.yml` |
 | `internal/yamledit/` | Edits of `cairo.yml` that leave every other line as it was |
 | `internal/tarx/` | The skills archive, unpacked through an `os.Root` |
-| `internal/scaffold/` | The files the CLI writes (`templates/`): `cairo.yml`, `php.ini`, `server.php`, the Dockerfiles |
+| `internal/scaffold/` | The files the CLI writes (`templates/`): `cairo.yml`, `php.ini`, `server.php`, the Dockerfiles; `stage.go` writes the stages that build a runtime (the builder's two steps) and the Debian image's extensions, every value in a `RUN`'s exec form |
 
 ## Rules
 
@@ -43,8 +45,14 @@ the runtime never read a file differently. It is pure Go (`CGO_ENABLED=0`).
 - **The developer's files are theirs.** Change only the lines a command is
   about (`yamledit`), keep a file that is there unless `--force` says
   otherwise, and never guess the framework.
-- **No network in tests.** The tests serve GitHub themselves
-  (`CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL`).
+- **A build reads the lock.** `cairo ext add` and `cairo ext update` fetch
+  and pin; a build compiles what `cairo.lock` pins and refuses a name of
+  `build:` that has no pin. Its sources are fetched in one step and
+  compiled in another with no network, and `cairo build` sends Docker the
+  pins and the folders the build names, never the whole app.
+- **No network in tests.** The tests serve GitHub, Packagist and PECL
+  themselves (`CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL`, `CAIRO_PACKAGIST_URL`,
+  `CAIRO_PECL_URL`).
 - **Every system builds.** CI builds for Linux, macOS and Windows on amd64
   and arm64; code for one system goes in a file with its build tag.
 

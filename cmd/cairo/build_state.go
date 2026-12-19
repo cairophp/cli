@@ -12,6 +12,8 @@ import (
 	"regexp"
 
 	"github.com/cairophp/cairo/config"
+	"github.com/cairophp/cairo/phpext"
+
 	"github.com/cairophp/cli/internal/lock"
 )
 
@@ -67,21 +69,25 @@ func (p *project) writeBuilt(b *built) error {
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(p.statePath(""), 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(p.statePath(builtFile), append(data, '\n'), 0o644)
 }
 
 // needsBuild says whether cairo.yml asks for an own runtime.
 func needsBuild(b config.Build) bool {
-	return len(b.Extensions) > 0 || len(b.PECL) > 0 || len(b.Go) > 0 || b.Rust != ""
+	return len(b.Extensions) > 0 || len(b.PECL) > 0 || len(b.PIE) > 0 || len(b.Folders) > 0 || len(b.Go) > 0 || b.Rust != ""
 }
 
 // inputsOf is what an own runtime is made of: when it changes, the
-// runtime is built again.
+// runtime is built again. A pin that cairo ext update moved is a change.
 func inputsOf(l *lock.Lock, b config.Build) string {
 	data, _ := json.Marshal(struct {
 		Cairo, PHP string
 		Build      config.Build
-	}{l.Cairo, l.PHP, b})
+		Pins       []phpext.Extension
+	}{l.Cairo, l.PHP, b, l.Extensions})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

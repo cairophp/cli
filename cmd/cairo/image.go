@@ -5,87 +5,154 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/cairophp/cairo/phpext"
 
 	"github.com/cairophp/cli/internal/lock"
 	"github.com/cairophp/cli/internal/scaffold"
 )
 
-var errBothKinds = errors.New("cairo.yml's build: has PHP extensions and native functions (go, rust) both: " +
-	"an app's own runtime is either Cairo's binary with its functions compiled in or the PHP image with its extensions, not both")
+// What an image of Cairo's says it can do, as its labels: a builder that
+// builds in two steps (fetch, then the build with no network, as its own
+// user) and with --extensions, and a Debian image that has cairo-ext.
+const (
+	buildLabel = "io.cairophp.cairo-build"
+	extLabel   = "io.cairophp.cairo-ext"
+)
+
+// imageOptions are how an image of the app is made.
+type imageOptions struct {
+	debian  bool // on the official PHP image (Debian), which loads extensions as .so files
+	scratch bool // FROM scratch: Cairo and the app, and nothing else
+	strict  bool // a known vulnerability stops the build
+}
 
 // imageOf is what an image of the app is made of: the release's image,
-// the native image with the extensions of build:, or the release's image
-// with a binary that the builder makes with the app's native functions.
-func imageOf(p *project, l *lock.Lock) (scaffold.Image, error) {
+// with Cairo's binary that the builder makes where cairo.yml's build: adds
+// extensions or native functions; or, with --debian, the release's Debian
+// image with the extensions built in it.
+func (c *cli) imageOf(ctx context.Context, p *project, l *lock.Lock, o imageOptions) (scaffold.Image, error) {
 	b := p.file.Build
 	img := scaffold.Image{
-		Version:    bare(l.Cairo),
-		PHP:        l.PHP,
-		Base:       l.Image,
-		Composer:   exists(filepath.Join(p.dir, "composer.json")),
-		Laravel:    p.file.App.Framework == "laravel",
-		Extensions: b.Extensions,
-		PECL:       b.PECL,
+		Version:  bare(l.Cairo),
+		PHP:      l.PHP,
+		Base:     l.Image,
+		Composer: exists(filepath.Join(p.dir, "composer.json")),
+		Laravel:  p.file.App.Framework == "laravel",
+		Scratch:  o.scratch,
 	}
-	extensions := len(b.Extensions) > 0 || len(b.PECL) > 0
 	native := len(b.Go) > 0 || b.Rust != ""
-	if extensions && native {
-		return img, errBothKinds
-	}
-	if extensions {
+	switch {
+	case o.debian && o.scratch:
+		return img, errors.New("--debian and --scratch: the Debian image is the official PHP image, with its shell and Debian's packages")
+	case o.debian && native:
+		return img, errors.New("cairo.yml's build: has native functions (go, rust), which the builder compiles into Cairo's static binary: the Debian image cannot have them")
+	case o.debian:
 		img.Base = l.NativeImage()
-	}
-	if native {
-		img.Builder = l.BuilderImage(b.Rust != "")
-		args, err := builderArgs(p)
-		if err != nil {
-			return img, err
+		img.Debian = scaffold.DebianFor(l.Extensions, o.strict)
+		if img.Debian.Sources {
+			if err := c.can(ctx, img.Base, extLabel, 1, "PECL, PIE and folder extensions"); err != nil {
+				return img, err
+			}
 		}
-		img.Build = args
+	case len(l.Extensions) > 0 || native:
+		r, err := c.runtimeOf(ctx, p, l, o.strict)
+		img.Runtime = r
+		return img, err
 	}
 	return img, nil
 }
 
-// builderArgs are the builder's arguments for the app's native functions,
-// with the app's directory as /app: a module at a version as it is, a
-// directory of the app's as its path in there.
-func builderArgs(p *project) ([]string, error) {
-	var args []string
+// runtimeOf is how the builder makes the app's runtime: in two steps, as
+// its own user, where the builder says it can; a builder of an older
+// release runs whole, as root, and builds native functions alone.
+func (c *cli) runtimeOf(ctx context.Context, p *project, l *lock.Lock, strict bool) (*scaffold.Runtime, error) {
+	b := p.file.Build
+	r := &scaffold.Runtime{Builder: l.BuilderImage(b.Rust != ""), APK: b.APK}
+	labels, err := c.gh.ImageLabels(ctx, r.Builder)
+	if err != nil {
+		return nil, fmt.Errorf("what the builder %s can do: %w", r.Builder, err)
+	}
+	level, _ := strconv.Atoi(labels[buildLabel])
+	r.Legacy = level < 2
+	if r.Legacy && (len(l.Extensions) > 0 || len(b.APK) > 0) {
+		return nil, fmt.Errorf("the builder of Cairo %s builds no PHP extension: a newer release's does (cairo upgrade), or the Debian image (--debian)", bare(l.Cairo))
+	}
+	if r.Args, r.Copy, err = builderArgs(p, l); err != nil {
+		return nil, err
+	}
+	if strict {
+		r.Args = append(r.Args, "--strict")
+	}
+	return r, nil
+}
+
+// can refuses an image whose label says it cannot do what is asked.
+func (c *cli) can(ctx context.Context, image, label string, level int, what string) error {
+	labels, err := c.gh.ImageLabels(ctx, image)
+	if err != nil {
+		return fmt.Errorf("what the image %s can do: %w", image, err)
+	}
+	if n, _ := strconv.Atoi(labels[label]); n < level {
+		return fmt.Errorf("%s needs a newer release of Cairo (cairo upgrade): its image %s cannot build them", what, image)
+	}
+	return nil
+}
+
+// builderArgs are the builder's arguments, with the app's files at /app:
+// cairo.lock for the extensions it pins, a Go module at a version as it
+// is, a directory of the app's (a Go module, the Rust package) by its path
+// in there; and the app's files that the build reads, relative.
+func builderArgs(p *project, l *lock.Lock) (args, files []string, err error) {
+	if len(l.Extensions) > 0 {
+		args, files = append(args, "--extensions", "/app/"+lock.Name), append(files, lock.Name)
+		for _, e := range l.Extensions {
+			if e.Kind() == phpext.Path {
+				files = append(files, e.Path)
+			}
+		}
+	}
 	for _, m := range p.file.Build.Go {
 		if strings.Contains(m, "@") && !strings.HasPrefix(m, ".") && !filepath.IsAbs(m) {
 			args = append(args, "--with", m)
 			continue
 		}
-		dir, err := inApp(p, m)
+		rel, err := inApp(p, m)
 		if err != nil {
-			return nil, fmt.Errorf("build.go %q: %w", m, err)
+			return nil, nil, fmt.Errorf("build.go %q: %w", m, err)
 		}
-		args = append(args, "--with", dir)
+		args, files = append(args, "--with", "/app/"+rel), append(files, rel)
 	}
-	if r := p.file.Build.Rust; r != "" {
-		dir, err := inApp(p, r)
+	if dir := p.file.Build.Rust; dir != "" {
+		rel, err := inApp(p, dir)
 		if err != nil {
-			return nil, fmt.Errorf("build.rust %q: %w", r, err)
+			return nil, nil, fmt.Errorf("build.rust %q: %w", dir, err)
 		}
-		args = append(args, "--with-rust", dir)
+		args, files = append(args, "--with-rust", "/app/"+rel), append(files, rel)
 	}
-	return args, nil
+	return args, files, nil
 }
 
-// inApp is the path in the container of a directory of the app.
+// inApp is a directory of the app's, relative to it with slashes: a path
+// that a Dockerfile copies as it is, with no pattern in it.
 func inApp(p *project, dir string) (string, error) {
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(p.dir, dir)
 	}
 	rel, err := filepath.Rel(p.dir, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if err != nil || !filepath.IsLocal(rel) {
 		return "", errors.New("a directory inside the app, which is all the build sees")
+	}
+	rel = filepath.ToSlash(rel)
+	if err := phpext.CheckPath(rel); err != nil {
+		return "", err
 	}
 	if !exists(dir) {
 		return "", errors.New("no such directory")
 	}
-	return "/app/" + filepath.ToSlash(rel), nil
+	return rel, nil
 }
 
 // byDigest is image by the digest its registry has for it now, so the

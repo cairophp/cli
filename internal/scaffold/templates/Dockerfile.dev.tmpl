@@ -1,5 +1,9 @@
-# The image cairo build made for this app: Cairo {{.Version}} on PHP
-# {{.PHP}}, with the extensions of cairo.yml's build:. cairo serve runs
-# the app in it. cairo build makes it from cairo.yml each time.
-FROM {{.Base}}
-{{- template "extensions" .}}
+# The image cairo build --debian made for this app: Cairo {{.Version}} on
+# PHP {{.PHP}} (Debian), with the extensions of cairo.yml's build:. cairo
+# serve runs the app in it. cairo build makes it from cairo.yml each time.
+{{- template "stages" .}}
+
+FROM {{.From}}
+{{- range .DebianFinal}}
+{{.}}
+{{- end}}

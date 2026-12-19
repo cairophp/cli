@@ -2,7 +2,6 @@ package release
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,19 +25,13 @@ func (c *Client) ImageDigest(ctx context.Context, image string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	var tok struct {
-		Token string `json:"token"`
-	}
-	if err := c.registryGet(ctx, http.MethodGet, tokenURL, nil, func(r *http.Response) error {
-		return json.NewDecoder(r.Body).Decode(&tok)
-	}); err != nil {
+	token, err := c.registryToken(ctx, tokenURL)
+	if err != nil {
 		return "", err
 	}
 	var digest string
 	err = c.registryGet(ctx, http.MethodHead, base+"/v2/"+name+"/manifests/"+tag, map[string]string{
-		"Authorization": "Bearer " + tok.Token,
-		"Accept": "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, " +
-			"application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json",
+		"Authorization": "Bearer " + token, "Accept": manifestTypes,
 	}, func(r *http.Response) error {
 		digest = r.Header.Get("Docker-Content-Digest")
 		return nil

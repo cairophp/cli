@@ -1,0 +1,8 @@
+{{- define "stages"}}
+{{- range .RuntimeStage}}
+{{.}}
+{{- end}}
+{{- range .DebianStages}}
+{{.}}
+{{- end}}
+{{- end}}

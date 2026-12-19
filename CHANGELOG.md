@@ -4,6 +4,29 @@
 
 ### Added
 
+- PHP extensions from PECL, from PIE packages and from the app's own
+  folders, built into Cairo's static binary: `cairo ext add --pecl apcu`,
+  `--pie phpredis/phpredis` (with `--version` and `--option`) and
+  `--folder ext/billing`, beside PHP's own by name. Each is pinned in
+  `cairo.lock` as it is added: a PECL release by the SHA-256 of its
+  archive, a PIE package by its commit and the hash of its files. The CLI
+  reads Packagist's metadata itself and runs no PIE, and refuses a Zend
+  extension, one that is not thread-safe, not for Linux or not for the
+  app's PHP, and one that ships binaries alone. `cairo ext update` pins
+  again and says what changed, `cairo ext check` names what
+  `composer.json` requires and the runtime lacks, and the advisories that
+  Packagist has of a pinned package are printed.
+- `cairo build` compiles the pinned extensions into the release's static
+  binary with the release's builder, in two steps: the sources are fetched
+  and checked against their pins, then compiled with no network as an
+  unprivileged user. Docker is sent the pins and the folders the build
+  names, never the app's other files (`.env`, `.git`). `--strict` refuses
+  a package with a known vulnerability, and `--debian` builds the Debian
+  image with the same pins instead.
+- `cairo docker --scratch` writes an image of the static binary on an empty
+  base, with the CA certificates, `/tmp` and a user that is not root;
+  `--debian` writes one on the Debian image, and `--strict` is as for
+  `cairo build`.
 - Every runtime the CLI installs, the skills archive and the CLI itself on
   `cairo upgrade --cli` are checked against their release's attestation
   (GitHub's build provenance, signed through Sigstore): built by the
@@ -15,6 +38,19 @@
   GitHub's CLI where it is installed and signed in. The release publishes
   its attestation as `attestation.sigstore.json`. The CLI is about 7 MB
   larger for it (sigstore-go).
+
+### Changed
+
+- A build of extensions makes the static binary (`.cairo/bin/cairo-runtime`)
+  where it made the Debian image; `--debian` makes the image. A builder
+  from before this release builds no extension, and says so.
+- The Go modules and the Rust library of `build:` are built in the same two
+  steps, and Docker is sent their folders alone, where the builder had the
+  whole app mounted.
+- `cairo build` needs Docker 23 or newer (BuildKit), and a folder of
+  `build.go` is a folder below the app's (`.` is refused). The extensions of
+  `cairo.lock` stay pinned through `cairo upgrade` and a change of PHP,
+  with a word when they were pinned for another PHP.
 
 ### Fixed
 

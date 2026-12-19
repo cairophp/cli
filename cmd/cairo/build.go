@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"os"
@@ -21,12 +22,19 @@ import (
 	"github.com/cairophp/cli/internal/scaffold"
 )
 
-// buildCommand makes the app's own runtime from cairo.yml's build: in
-// Docker: Cairo's binary with the app's native functions in it (Go
-// modules, a Rust library), or the PHP image with its extensions.
+// buildCommand makes the app's own runtime from cairo.yml's build: and the
+// pins of cairo.lock, in Docker: Cairo's static binary with the extensions
+// and the app's native functions compiled in, or, with --debian, the
+// release's Debian image with the extensions built in it.
 func buildCommand(ctx context.Context, c *cli, args []string) error {
-	if len(args) > 0 {
-		return fmt.Errorf("build takes no argument: %q", args[0])
+	flags := flag.NewFlagSet("build", flag.ContinueOnError)
+	debian := flags.Bool("debian", false, "build the extensions into the release's Debian image, whose PHP loads them as .so files")
+	strict := flags.Bool("strict", false, "stop on a known vulnerability of a Go module, a crate or a PIE package, or where none could be looked for")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("build takes no argument: %q", flags.Arg(0))
 	}
 	p, err := findProject()
 	if err != nil {
@@ -43,7 +51,10 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 		fmt.Fprintln(c.out, "cairo.yml has no build: the app runs on the release's runtime")
 		return nil
 	}
-	img, err := imageOf(p, l)
+	if err := c.pinned(p, l); err != nil {
+		return err
+	}
+	img, err := c.imageOf(ctx, p, l, imageOptions{debian: *debian, strict: *strict})
 	if err != nil {
 		return err
 	}
@@ -52,18 +63,21 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 	}
 	// What the build starts from is the release's, checked as its runtime is.
 	from := img.Base
-	if img.Builder != "" {
-		from = img.Builder
+	if img.Runtime != nil {
+		from = img.Runtime.Builder
 	}
 	if err := c.attest.Image(ctx, release.Runtime, l.Cairo, from); err != nil {
 		return err
 	}
 	b := &built{Kind: kindBinary, Inputs: inputsOf(l, p.file.Build), Cairo: l.Cairo, PHP: l.PHP}
-	if img.Builder != "" {
-		err = c.buildBinary(ctx, p, img)
-	} else {
+	switch {
+	case img.Debian != nil:
 		b.Kind = kindImage
 		b.Image, err = c.buildImage(ctx, p, l, img)
+	case img.Runtime.Legacy:
+		err = c.buildLegacy(ctx, p, img.Runtime)
+	default:
+		err = c.buildStatic(ctx, p, l, img)
 	}
 	if err != nil {
 		return err
@@ -71,8 +85,46 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 	return p.writeBuilt(b)
 }
 
-// buildBinary has the builder image write the app's runtime into .cairo.
-func (c *cli) buildBinary(ctx context.Context, p *project, img scaffold.Image) error {
+// buildStatic has Docker build the app's runtime from a context of the
+// files the build reads alone, and keeps the binary it outputs in .cairo.
+func (c *cli) buildStatic(ctx context.Context, p *project, l *lock.Lock, img scaffold.Image) error {
+	work, err := os.MkdirTemp("", "cairo-build-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	dockerfile, dir, err := buildContext(p, l, work, img.Runtime.Copy, scaffold.BuildDockerfile(img))
+	if err != nil {
+		return err
+	}
+	bin := p.statePath(builtBin)
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		return err
+	}
+	// Beside where the binary goes, so that it moves there whole.
+	out, err := os.MkdirTemp(filepath.Dir(bin), ".build-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(out)
+	fmt.Fprintf(c.errw, "Building the app's runtime with %s\n", img.Runtime.Builder)
+	if err := c.docker(ctx, "build", "--file", dockerfile, "--output", outputFlag(out), "--", dir); err != nil {
+		return err
+	}
+	made := filepath.Join(out, "cairo-runtime")
+	if err := os.Chmod(made, 0o755); err != nil {
+		return fmt.Errorf("the build output no runtime: %w", err)
+	}
+	if err := os.Rename(made, bin); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "Built %s: cairo serve runs it\n", relTo(p.dir, bin))
+	return nil
+}
+
+// buildLegacy has a builder of an older release write the app's runtime
+// into .cairo: it runs in one step, as root, on the app.
+func (c *cli) buildLegacy(ctx context.Context, p *project, r *scaffold.Runtime) error {
 	if err := os.MkdirAll(filepath.Dir(p.statePath(builtBin)), 0o755); err != nil {
 		return err
 	}
@@ -80,40 +132,48 @@ func (c *cli) buildBinary(ctx context.Context, p *project, img scaffold.Image) e
 	if runtime.GOOS == "linux" {
 		owner = strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid())
 	}
-	args := builderRun(p.dir, filepath.Dir(p.statePath(builtBin)), img, owner)
-	fmt.Fprintf(c.errw, "Building the app's runtime with %s\n", img.Builder)
-	if err := c.docker(ctx, nil, args...); err != nil {
+	fmt.Fprintf(c.errw, "Building the app's runtime with %s\n", r.Builder)
+	if err := c.docker(ctx, builderRun(p.dir, filepath.Dir(p.statePath(builtBin)), r, owner)...); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "Built %s: cairo serve runs it\n", relTo(p.dir, p.statePath(builtBin)))
 	return nil
 }
 
-// builderRun is the docker run of the builder for the app in dir, whose
-// binary is written into bin. The app is read-only in there and bin alone
-// is written: the builder runs the build scripts of the app's crates and
-// modules, as root, and they have no business in the app's files (its
+// builderRun is the docker run of an older builder for the app in dir,
+// whose binary is written into bin. The app is read-only in there and bin
+// alone is written: the builder runs the build scripts of the app's crates
+// and modules, as root, and they have no business in the app's files (its
 // .git/hooks, its vendor/). owner (uid:gid, on Linux) is given the binary.
-func builderRun(dir, bin string, img scaffold.Image, owner string) []string {
+func builderRun(dir, bin string, r *scaffold.Runtime, owner string) []string {
 	out := "/app/" + stateDir + "/" + builtBin
 	args := []string{"run", "--rm", "-v", dir + ":/app:ro", "-v", bin + ":" + path.Dir(out)}
 	if owner == "" {
-		args = append(args, "--", img.Builder)
+		args = append(args, "--", r.Builder)
 	} else {
-		args = append(args, "-e", "CAIRO_OWNER="+owner, "--entrypoint", "/bin/sh", "--", img.Builder,
+		args = append(args, "-e", "CAIRO_OWNER="+owner, "--entrypoint", "/bin/sh", "--", r.Builder,
 			"-c", `set -e; /src/scripts/cairo-build "$@"; chown "$CAIRO_OWNER" `+out, "cairo-build")
 	}
-	return append(append(args, img.Build...), "-o", out)
+	return append(append(args, r.Args...), "-o", out)
 }
 
-// buildImage builds the native image with the app's extensions, and says
-// which extensions of the release's binary the image does not have.
+// buildImage builds the release's Debian image with the app's extensions,
+// and says which extensions of the release's binary the image does not
+// have.
 func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaffold.Image) (string, error) {
+	work, err := os.MkdirTemp("", "cairo-build-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(work)
+	dockerfile, dir, err := buildContext(p, l, work, img.Debian.Copy, scaffold.DevDockerfile(img))
+	if err != nil {
+		return "", err
+	}
 	inputs := inputsOf(l, p.file.Build)
 	tag := "cairo-app-" + strings.TrimPrefix(dockerrun.Container(p.dir), "cairo-") + ":" + inputs[:12]
 	fmt.Fprintf(c.errw, "Building the app's image %s from %s\n", tag, img.Base)
-	// No context: the Dockerfile copies nothing of the app.
-	if err := c.docker(ctx, bytes.NewReader(scaffold.DevDockerfile(img)), "build", "-t", tag, "-"); err != nil {
+	if err := c.docker(ctx, "build", "--file", dockerfile, "--tag", tag, "--", dir); err != nil {
 		return "", err
 	}
 	fmt.Fprintf(c.out, "Built %s: cairo serve runs the app in it\n", tag)
@@ -127,11 +187,11 @@ func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaf
 	return tag, nil
 }
 
-func (c *cli) docker(ctx context.Context, stdin *bytes.Reader, args ...string) error {
+// docker runs docker with BuildKit, which the Dockerfiles of the CLI need
+// (RUN --network, --output).
+func (c *cli) docker(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	if stdin != nil {
-		cmd.Stdin = stdin
-	}
+	cmd.Env = append(os.Environ(), "DOCKER_BUILDKIT=1")
 	cmd.Stdout, cmd.Stderr = c.errw, c.errw
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("docker %s: %w", args[0], err)
@@ -150,7 +210,7 @@ func imageModules(ctx context.Context, image string) ([]string, error) {
 // modules are the extensions php -m lists, by their lower-case names.
 func modules(out []byte) []string {
 	var names []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(string(bytes.TrimSpace(out)), "\n") {
 		line = strings.ToLower(strings.TrimSpace(line))
 		if line == "" || strings.HasPrefix(line, "[") {
 			continue

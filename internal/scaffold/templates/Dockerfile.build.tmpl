@@ -1,0 +1,7 @@
+# What cairo build makes the app's runtime with: Cairo {{.Version}} on PHP
+# {{.PHP}}, from cairo.yml's build: and cairo.lock. cairo build writes it
+# again each time, and keeps the binary alone.
+{{- template "stages" .}}
+
+FROM scratch
+COPY --from=runtime {{.Out}} /cairo-runtime

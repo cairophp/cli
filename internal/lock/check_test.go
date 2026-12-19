@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cairophp/cairo/phpext"
 )
 
 // A lock that For did not make is refused when it is read: a value of it
@@ -28,7 +30,10 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 		"a builder for another": func(l *Lock) {
 			l.Images = map[string]string{"builder": l.Tagged("builder-rust") + "@sha256:" + sum("a")}
 		},
-		"another kind of image": func(l *Lock) { l.Images = map[string]string{"base": l.Tagged("native") + "@sha256:" + sum("a")} },
+		"another kind of image":  func(l *Lock) { l.Images = map[string]string{"base": l.Tagged("native") + "@sha256:" + sum("a")} },
+		"a PECL package by name": func(l *Lock) { l.Extensions = []phpext.Extension{{Name: "apcu", PECL: "apcu", SHA256: sum("a")}} },
+		"an option for a shell":  func(l *Lock) { l.Extensions = []phpext.Extension{{Name: "soap", Options: []string{"--with-x=$(id)"}}} },
+		"a folder outside":       func(l *Lock) { l.Extensions = []phpext.Extension{{Name: "hello", Path: "../hello"}} },
 	} {
 		l := *good
 		l.Assets = map[string]Asset{}
@@ -45,6 +50,7 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 		}
 	}
 	pinned := *good
+	pinned.Extensions = []phpext.Extension{{Name: "shmop"}, {Name: "apcu", PECL: "apcu-5.1.28", SHA256: sum("c")}}
 	pinned.Image += "@sha256:" + sum("a")
 	pinned.Images = map[string]string{"native": pinned.Tagged("native") + "@sha256:" + sum("b")}
 	path := filepath.Join(t.TempDir(), Name)
@@ -58,5 +64,8 @@ func TestReadRefusesALockForDidNotMake(t *testing.T) {
 	}
 	if got, _ := Read(path); got.NativeImage() != pinned.Images["native"] || got.BuilderImage(false) != got.Tagged("builder") {
 		t.Errorf("native %s, builder %s", got.NativeImage(), got.BuilderImage(false))
+	}
+	if got, _ := Read(path); len(got.Extensions) != 2 || got.Extensions[1].PECL != "apcu-5.1.28" {
+		t.Errorf("extensions %+v", got.Extensions)
 	}
 }

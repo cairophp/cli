@@ -22,6 +22,11 @@ import (
 type fakeGitHub struct {
 	mu    sync.Mutex
 	files map[string]map[string]map[string][]byte // repo => tag => asset => bytes
+	// paths are bodies by path: Packagist's, PECL's, GitHub's archives,
+	// which the tests serve on the same server.
+	paths map[string][]byte
+	// labels are the labels of the images of a repository of the registry.
+	labels map[string]map[string]string
 	*httptest.Server
 }
 
@@ -29,7 +34,10 @@ type fakeGitHub struct {
 const fakeDigest = "sha256:" + "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	g := &fakeGitHub{files: map[string]map[string]map[string][]byte{}}
+	g := &fakeGitHub{files: map[string]map[string]map[string][]byte{}, paths: map[string][]byte{}, labels: map[string]map[string]string{
+		"cairophp/cairo-builder": {"io.cairophp.cairo-build": "2"},
+		"cairophp/cairo":         {"io.cairophp.cairo-ext": "1"},
+	}}
 	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.Close)
 	for _, tag := range []string{"v0.18.0", "v0.19.0"} {
@@ -91,8 +99,13 @@ func (g *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"token": "t"})
 		return
 	}
+	if body, ok := g.paths[r.URL.Path]; ok {
+		w.Write(body)
+		return
+	}
 	if strings.HasPrefix(path, "v2/") && r.Header.Get("Authorization") == "Bearer t" {
 		w.Header().Set("Docker-Content-Digest", fakeDigest)
+		g.registry(w, strings.TrimPrefix(path, "v2/"))
 		return
 	}
 	if repo, ok := strings.CutPrefix(path, "repos/"); ok {
@@ -116,6 +129,33 @@ func (g *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write(data)
+}
+
+// registry answers a manifest of an image with its configuration, and the
+// configuration with the labels of the image's repository.
+func (g *fakeGitHub) registry(w http.ResponseWriter, path string) {
+	if repo, _, ok := strings.Cut(path, "/manifests/"); ok {
+		sum := sha256.Sum256([]byte(repo))
+		json.NewEncoder(w).Encode(map[string]any{"config": map[string]string{"digest": "sha256:" + hex.EncodeToString(sum[:])}})
+		return
+	}
+	if repo, _, ok := strings.Cut(path, "/blobs/"); ok {
+		json.NewEncoder(w).Encode(map[string]any{"config": map[string]any{"Labels": g.labels[repo]}})
+	}
+}
+
+// serves has the server answer path with body.
+func (g *fakeGitHub) serves(path string, body []byte) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.paths[path] = body
+}
+
+// labelled gives the images of repo these labels, or none.
+func (g *fakeGitHub) labelled(repo string, labels map[string]string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.labels[repo] = labels
 }
 
 func skillsArchive(tag string) []byte {

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cairophp/cairo/phpext"
 	"golang.org/x/mod/semver"
 
 	"github.com/cairophp/cli/internal/atomicfile"
@@ -39,6 +40,10 @@ type Lock struct {
 	// The release's other images of that PHP by their digests, by kind
 	// (ImageKinds), where the registry had them when the lock was made.
 	Images map[string]string `json:"images,omitempty"`
+	// Extensions are the pins of the PHP extensions of cairo.yml's build:,
+	// in the order they are built (cairo ext add, cairo ext update): what
+	// the builder compiles in, and reads of the lock alone.
+	Extensions []phpext.Extension `json:"extensions,omitempty"`
 }
 
 // ImageKinds are the release's other images that a lock names: the native
@@ -102,7 +107,9 @@ func (l *Lock) check() error {
 			return fmt.Errorf("the image %q is not the release's", image)
 		}
 	}
-	return nil
+	// What the builder would refuse is refused here first, with the same
+	// rules: a pin is a value that reaches the builder's commands.
+	return phpext.CheckAll(l.Extensions)
 }
 
 // named says whether image is tagged, by its tag or by its tag and digest

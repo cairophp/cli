@@ -76,6 +76,45 @@ is a file whose check could not be made (GitHub or Sigstore cannot be
 reached). `CAIRO_REQUIRE_ATTESTATION=1` refuses both. Sigstore's roots are
 kept in `$CAIRO_HOME/sigstore`.
 
+## Extensions
+
+An app adds PHP extensions in `cairo.yml`'s `build:`, from four places,
+and `cairo.lock` pins each one: a build compiles what the lock pins and
+nothing else, so every machine builds the same sources.
+
+| `cairo ext add` | In `cairo.yml` | The pin in `cairo.lock` |
+|-----------------|----------------|-------------------------|
+| `soap intl` | `build.extensions` | PHP's own: the source of the release's PHP, checked against php.net's SHA-256 |
+| `--pecl apcu` | `build.pecl` | the version, and the SHA-256 of PECL's archive |
+| `--pie phpredis/phpredis` | `build.pie` | the commit, and the SHA-256 of its files (go.sum's `h1:`): GitHub makes the archive of a commit when it is asked, and promises the files, not the bytes |
+| `--folder ext/billing` | `build.folders` | the folder: the app's own code |
+
+`--version ^6.3` takes a Composer constraint for a PIE package (its newest
+stable release by default), and `--option --enable-redis-zstd` an option of
+the extension's configure, for a PIE package or a folder. The CLI reads
+Packagist's metadata itself; [PIE](https://github.com/php/pie)'s program
+never runs. A package is refused before anything is downloaded when its
+metadata says it is a Zend extension (Xdebug: the Debian image and the
+glibc binary load it as a file), not thread-safe, not for Linux, not for
+the app's PHP, or binaries alone. The first pin of a package is trusted
+once, with its repository and commit printed; `cairo ext update` pins
+again and prints what changed. Packagist's security advisories of the
+pinned packages are printed at each pin and each build, and `--strict`
+refuses to build with one.
+
+`cairo build` compiles the extensions into the release's static binary in
+Docker, with the builder of the release, by its digest: one step fetches
+the sources and checks each against its pin, and the next compiles them
+with no network (`RUN --network=none`), as an unprivileged user. What the
+build sees of the app is the pins and the folders it names: no `.env`, no
+`.git`. `cairo build --debian` builds the Debian image of the release with
+the same pins instead (`docker-php-ext-install`), for an extension that
+needs a library with no static build on Alpine. `cairo docker` writes the
+same build into the app's image; with `--scratch` the image is the static
+binary and little more (about 40 MB), with no shell, so `exec()`, `mail()`
+and Composer's scripts have nothing to run. A build needs Docker 23 or
+newer (BuildKit).
+
 ## Commands
 
 | Command | What it does |
@@ -88,9 +127,9 @@ kept in `$CAIRO_HOME/sigstore`.
 | `cairo logs [-f]` | The server's last 1,000 log lines, and with `-f` the new ones. |
 | `cairo upgrade [VERSION]` | Moves the app to the newest Cairo, or to `VERSION`: `cairo.yml` (as precise as it was: `0.19` or `0.19.1`), `cairo.lock`, the runtime, the skills the app published and the stubs it requires. |
 | `cairo upgrade --cli` | Replaces this command with its newest release, checked against the release's `SHA256SUMS` and its attestation. It changes nothing of the app. |
-| `cairo ext add [--pecl] NAME...` | Adds PHP extensions to `cairo.yml`'s `build:`; an extension the runtime has already is not added. `cairo ext remove` takes them out, `cairo ext list` shows both lists and the runtime's own. |
-| `cairo build` | Builds the app's own runtime from `build:` in Docker: the release's binary with the app's native functions in it (`build.go`, `build.rust`, through `ghcr.io/cairophp/cairo-builder`), or the release's Debian image with the app's extensions. `cairo serve` then runs it, and refuses to run without it when `build:` changed since. |
-| `cairo docker` | Writes the app's `Dockerfile` (Composer's packages, the app's own runtime, `CAIRO_LISTEN=:8080`) and a `.dockerignore`. |
+| `cairo ext add NAME...` | Adds PHP extensions to `cairo.yml`'s `build:` and pins them in `cairo.lock` (see [Extensions](#extensions)): PHP's own by name, `--pecl NAME`, `--pie VENDOR/PACKAGE` or `--folder PATH`; an extension the runtime has already is not added. `cairo ext update [NAME...]` pins them again and says what changed, `cairo ext remove` takes them out, `cairo ext list` shows them with their pins and the runtime's own, and `cairo ext check` names those that `composer.json` requires (`ext-redis`) and the runtime lacks. |
+| `cairo build` | Builds the app's own runtime from `build:` in Docker: the release's static binary with the app's extensions and native functions (`build.go`, `build.rust`) in it, through `ghcr.io/cairophp/cairo-builder`, into `.cairo/bin/cairo-runtime`. `--debian` builds the release's Debian image with the extensions instead, and `--strict` refuses a package with a known vulnerability. `cairo serve` then runs what was built, and refuses to run without it when `build:` changed since. |
+| `cairo docker` | Writes the app's `Dockerfile` (Composer's packages, the app's own runtime, `CAIRO_LISTEN=:8080`) and a `.dockerignore`. `--scratch` puts the static binary on an empty image, `--debian` builds on the Debian image, `--strict` is as for `cairo build`, and `--force` writes over the files that are there. |
 | `cairo gen` | PHP classes, service interfaces and clients for `.proto` files. Needs no runtime. |
 | `cairo stubs` | Requires `cairophp/stubs` of the app's Cairo as a dev package, for the IDE and PHPStan. |
 | `cairo skills publish` | Writes the skills of the app's Cairo release into `.agents/skills` and `.claude/skills`, which tell coding agents how to build on Cairo; `--laravel` and `--symfony` add the framework's. |
@@ -106,6 +145,7 @@ kept in `$CAIRO_HOME/sigstore`.
 | `CAIRO_REQUIRE_ATTESTATION` | `1`: install nothing whose attestation was not checked (a release from before attestations, or GitHub or Sigstore out of reach) |
 | `GITHUB_TOKEN` | Sent to GitHub's API alone, for its rate limit; never with a download |
 | `CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL` | A mirror of GitHub's API and downloads |
+| `CAIRO_PACKAGIST_URL`, `CAIRO_PECL_URL` | A mirror of Packagist and of PECL, for `cairo ext add` and `cairo ext update` |
 
 ## License
 

@@ -6,17 +6,13 @@ package scaffold
 import (
 	"bytes"
 	"embed"
-	"encoding/json"
-	"strings"
 	"text/template"
 )
 
 //go:embed templates/*.tmpl
 var files embed.FS
 
-var templates = template.Must(template.New("").
-	Funcs(template.FuncMap{"join": strings.Join}).
-	ParseFS(files, "templates/*.tmpl"))
+var templates = template.Must(template.New("").ParseFS(files, "templates/*.tmpl"))
 
 // App is what cairo.yml of a new app says.
 type App struct {
@@ -52,18 +48,17 @@ func DockerIgnore() []byte { return render("dockerignore.tmpl", nil) }
 
 // Image is what an image of the app is built from.
 type Image struct {
-	Version  string   // the Cairo release: 0.18.0
-	PHP      string   // 8.4
-	Base     string   // the image it starts from
-	Builder  string   // the builder image, when the app has native functions
-	Build    []string // the builder's arguments, without -o
-	Composer bool     // the app has a composer.json
+	Version  string // the Cairo release: 0.18.0
+	PHP      string // 8.4
+	Base     string // the image it starts from: the release's, or its Debian image
+	Composer bool   // the app has a composer.json
 	// ComposerImage installs the app's packages: composer:2, by its digest
 	// where Docker Hub said it.
 	ComposerImage string
 	Laravel       bool
-	Extensions    []string // PHP's own, built with docker-php-ext-install
-	PECL          []string // name or name-version
+	Scratch       bool     // the image has nothing but Cairo and the app (cairo docker --scratch)
+	Runtime       *Runtime // Cairo's binary that the builder makes for the app
+	Debian        *Debian  // the extensions that the Debian image adds
 }
 
 // ComposerImage is Composer's image, by its tag.
@@ -72,32 +67,32 @@ const ComposerImage = "composer:2"
 // Dockerfile is the Dockerfile of the app's production image.
 func Dockerfile(img Image) []byte { return render("Dockerfile.tmpl", img.data()) }
 
-// DevDockerfile is the image cairo build makes for an app with extensions.
+// BuildDockerfile is what cairo build builds the app's runtime with: the
+// builder's stage, and the binary alone as its output.
+func BuildDockerfile(img Image) []byte { return render("Dockerfile.build.tmpl", img.data()) }
+
+// DevDockerfile is the Debian image that cairo build --debian makes.
 func DevDockerfile(img Image) []byte { return render("Dockerfile.dev.tmpl", img.data()) }
 
 type imageData struct {
 	Image
-	BuildCommand string
-	Packages     []string
-	Configure    []string
-	PECLNames    []string
+	RuntimeStage []string // the builder's stage
+	Out          string   // where it writes the binary
+	DebianStages []string // the stages that build the extensions in Debian
+	From         string   // the stage the image is FROM
+	DebianFinal  []string // what the image takes of the extensions' stage
 }
 
 func (img Image) data() imageData {
-	d := imageData{Image: img}
+	d := imageData{Image: img, From: img.Base}
 	if d.ComposerImage == "" {
 		d.ComposerImage = ComposerImage
 	}
-	if img.Builder != "" {
-		// The exec form: a value of cairo.yml is never read by a shell.
-		args := append([]string{"/src/scripts/cairo-build"}, img.Build...)
-		cmd, _ := json.Marshal(append(args, "-o", "/out/cairo"))
-		d.BuildCommand = string(cmd)
+	if r := img.Runtime; r != nil {
+		d.RuntimeStage, d.Out = r.stage(), r.out()
 	}
-	d.Packages, d.Configure = packagesOf(img.Extensions, img.PECL)
-	for _, p := range img.PECL {
-		name, _, _ := strings.Cut(p, "-")
-		d.PECLNames = append(d.PECLNames, name)
+	if deb := img.Debian; deb != nil {
+		d.DebianStages, d.From, d.DebianFinal = deb.stages(img.Base)
 	}
 	return d
 }

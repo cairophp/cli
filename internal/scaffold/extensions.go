@@ -3,6 +3,10 @@ package scaffold
 import (
 	"slices"
 	"strings"
+
+	"github.com/cairophp/cairo/phpext"
+
+	"github.com/cairophp/cli/internal/lock"
 )
 
 // debianPackages are the libraries an extension is built against in the
@@ -20,7 +24,7 @@ var debianPackages = map[string][]string{
 	"tidy":      {"libtidy-dev"},
 	"xsl":       {"libxslt1-dev"},
 	"zip":       {"libzip-dev"},
-	// PECL's
+	// PECL's and PIE's
 	"amqp":      {"librabbitmq-dev"},
 	"event":     {"libevent-dev", "libssl-dev"},
 	"grpc":      {"zlib1g-dev"},
@@ -31,24 +35,36 @@ var debianPackages = map[string][]string{
 	"yaml":      {"libyaml-dev"},
 }
 
-// configure is what an extension needs docker-php-ext-configure for.
-var configure = map[string]string{
-	"gd": "gd --with-freetype --with-jpeg --with-webp",
+// configure is what one of PHP's own extensions is configured with in the
+// official PHP image; the others have their pin's options.
+var configure = map[string][]string{
+	"gd": {"--with-freetype", "--with-jpeg", "--with-webp"},
 }
 
-// packagesOf are the Debian packages and the configure lines that
-// extensions and PECL packages need, sorted and each once.
-func packagesOf(exts, pecl []string) (pkgs, conf []string) {
-	for _, e := range exts {
-		pkgs = append(pkgs, debianPackages[e]...)
-		if c, ok := configure[e]; ok {
-			conf = append(conf, c)
+// DebianFor is how the Debian image builds the extensions that pins name,
+// in their order.
+func DebianFor(pins []phpext.Extension, strict bool) *Debian {
+	d := &Debian{Strict: strict}
+	for _, e := range pins {
+		name := strings.ToLower(e.Name)
+		d.Install = append(d.Install, name)
+		d.Packages = append(d.Packages, debianPackages[name]...)
+		options := e.Options
+		switch e.Kind() {
+		case phpext.PHP:
+			options = configure[name]
+		case phpext.Path:
+			d.Copy = append(d.Copy, e.Path)
+		}
+		d.Sources = d.Sources || e.Kind() != phpext.PHP
+		if len(options) > 0 {
+			d.Configure = append(d.Configure, append([]string{name}, options...))
 		}
 	}
-	for _, p := range pecl {
-		name, _, _ := strings.Cut(p, "-")
-		pkgs = append(pkgs, debianPackages[name]...)
+	if d.Sources {
+		d.Copy = append([]string{lock.Name}, d.Copy...)
 	}
-	slices.Sort(pkgs)
-	return slices.Compact(pkgs), conf
+	slices.Sort(d.Packages)
+	d.Packages = slices.Compact(d.Packages)
+	return d
 }
