@@ -12,15 +12,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"sync"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
+	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	"github.com/sigstore/sigstore-go/pkg/verify"
+	"golang.org/x/mod/semver"
 
 	"github.com/cairophp/cli/internal/release"
 )
@@ -28,7 +31,8 @@ import (
 const (
 	// Bundle is the asset of a release whose attestation covers its files.
 	Bundle = "attestation.sigstore.json"
-	// Require names the setting that refuses what could not be checked.
+	// Require names the setting of what becomes of a download that could
+	// not be checked: 1 refuses it whatever its release, 0 takes it.
 	Require = "CAIRO_REQUIRE_ATTESTATION"
 
 	issuer    = "https://token.actions.githubusercontent.com"
@@ -42,18 +46,40 @@ const (
 )
 
 var (
-	// errNone: the release has no attestation (it is from before them).
+	// errNone: the release has no attestation.
 	errNone = errors.New("has no attestation")
+	// errUnchecked: the check could not be made (GitHub or Sigstore out
+	// of reach).
+	errUnchecked = errors.New("could not be checked")
 	// errRefused: an attestation is there and does not vouch for it.
 	errRefused = errors.New("is not vouched for by its release's attestation")
 )
 
+// Mode is what becomes of a download that no attestation refuses and none
+// vouches for: one that has none, or whose check could not be made.
+type Mode int
+
+const (
+	// ByRelease refuses it where its release is newer than the last one
+	// that was published without attestations, and warns for an older one.
+	ByRelease Mode = iota
+	// Always refuses it, whatever its release (CAIRO_REQUIRE_ATTESTATION=1).
+	Always
+	// Never refuses it: a warning (CAIRO_REQUIRE_ATTESTATION=0).
+	Never
+)
+
+// lastWithout is the newest release of each repository that was published
+// without attestations. Every release after it has them, so one that shows
+// none had it taken away, and that is refused as a wrong one is.
+var lastWithout = map[string]string{release.Runtime: "v0.18.0", release.CLI: "v0.1.1"}
+
 // Checker checks the attestations of what the CLI downloads.
 type Checker struct {
-	GitHub   *release.Client
-	Warn     io.Writer
-	Required bool   // CAIRO_REQUIRE_ATTESTATION=1: what is not checked is refused
-	Cache    string // TUF's cache of Sigstore's roots
+	GitHub *release.Client
+	Warn   io.Writer
+	Mode   Mode
+	Cache  string // TUF's cache of Sigstore's roots
 
 	once     sync.Once
 	material root.TrustedMaterial
@@ -62,7 +88,28 @@ type Checker struct {
 
 // New is a checker that warns on w and keeps Sigstore's roots under cache.
 func New(gh *release.Client, w io.Writer, cache string) *Checker {
-	return &Checker{GitHub: gh, Warn: w, Cache: cache, Required: os.Getenv(Require) == "1"}
+	k := &Checker{GitHub: gh, Warn: w, Cache: cache}
+	switch os.Getenv(Require) {
+	case "1":
+		k.Mode = Always
+	case "0":
+		k.Mode = Never
+	}
+	return k
+}
+
+// requires says whether a file or image of repo's release tag is refused
+// when its attestation could not be checked. A repository or a tag that is
+// not known here is taken for a new one.
+func (k *Checker) requires(repo, tag string) bool {
+	switch k.Mode {
+	case Always:
+		return true
+	case Never:
+		return false
+	}
+	last, known := lastWithout[repo]
+	return !known || !semver.IsValid(tag) || release.Newer(tag, last)
 }
 
 // File checks the file at path, the asset of repo's release tag.
@@ -77,7 +124,7 @@ func (k *Checker) File(ctx context.Context, repo, tag, asset, path string) error
 	if err != nil {
 		return err
 	}
-	return k.outcome(asset+" of "+repo+" "+tag, k.check(ctx, repo, tag, ReleaseWorkflow, h.Sum(nil), true))
+	return k.outcome(asset+" of "+repo+" "+tag, repo, tag, k.check(ctx, repo, tag, ReleaseWorkflow, h.Sum(nil), true))
 }
 
 // Image checks image, named by its digest, of repo's release tag.
@@ -85,34 +132,39 @@ func (k *Checker) Image(ctx context.Context, repo, tag, image string) error {
 	_, digest, ok := strings.Cut(image, "@sha256:")
 	sum, err := hex.DecodeString(digest)
 	if !ok || err != nil || len(sum) != sha256.Size {
-		return k.outcome(image, fmt.Errorf("%w (it is not named by its digest)", errNone))
+		return k.outcome(image, repo, tag, fmt.Errorf("%w (cairo.lock names it by its tag, with no digest: remove the lock and run the command again where the registry answers)", errUnchecked))
 	}
-	return k.outcome(image, k.check(ctx, repo, tag, ImageWorkflow, sum, false))
+	return k.outcome(image, repo, tag, k.check(ctx, repo, tag, ImageWorkflow, sum, false))
 }
 
-// outcome is what the result of a check means for what: refused, or
-// accepted with a warning where it could not be made, unless Required.
-func (k *Checker) outcome(what string, err error) error {
+// outcome is what the result of a check means for what, of repo's release
+// tag: refused where an attestation does not vouch for it, and where none
+// could be checked for a release that has them; otherwise a warning.
+func (k *Checker) outcome(what, repo, tag string, err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, errRefused):
 		return fmt.Errorf("%s %w: not used", what, err)
-	case k.Required:
+	case !k.requires(repo, tag):
+		fmt.Fprintf(k.Warn, "warning: %s %v: checked by its SHA-256 alone\n", what, err)
+		return nil
+	case k.Mode == Always:
 		return fmt.Errorf("%s %v, and %s=1 refuses it", what, err, Require)
 	}
-	fmt.Fprintf(k.Warn, "warning: %s %v: checked by its SHA-256 alone\n", what, err)
-	return nil
+	return fmt.Errorf("%s %v: not used. Every release after %s is attested; %s=0 takes it by its SHA-256 alone",
+		what, err, strings.TrimPrefix(lastWithout[repo], "v"), Require)
 }
 
 // check finds the attestations of digest, the release's bundle first and
-// then GitHub's attestations API, and verifies them.
+// then GitHub's attestations API, and verifies them: made by the workflow,
+// at the commit that the release's tag names.
 func (k *Checker) check(ctx context.Context, repo, tag, workflow string, digest []byte, asset bool) error {
 	var bundles [][]byte
 	if asset {
 		b, err := k.GitHub.Small(ctx, repo, tag, Bundle, maxBundle)
 		if err != nil && !errors.Is(err, release.ErrNotFound) {
-			return fmt.Errorf("could not be checked (%v)", err)
+			return fmt.Errorf("%w (%v)", errUnchecked, err)
 		}
 		if b != nil {
 			bundles = append(bundles, b)
@@ -127,16 +179,52 @@ func (k *Checker) check(ctx context.Context, repo, tag, workflow string, digest 
 	if len(bundles) == 0 {
 		return errNone
 	}
+	commit, err := k.commitOf(ctx, repo, tag)
+	if err != nil {
+		return fmt.Errorf("%w: the commit of %s (%v)", errUnchecked, tag, err)
+	}
 	material, err := k.roots(ctx)
 	if err != nil {
-		return fmt.Errorf("could not be checked: Sigstore's roots (%v)", err)
+		return fmt.Errorf("%w: Sigstore's roots (%v)", errUnchecked, err)
 	}
 	for _, b := range bundles {
-		if err = Verify(material, b, Identity(repo, tag, workflow), "sha256", digest); err == nil {
+		if err = Verify(material, b, Identity(repo, tag, workflow, commit), "sha256", digest); err == nil {
 			return nil
 		}
 	}
 	return fmt.Errorf("%w (%v)", errRefused, err)
+}
+
+var commitSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// commitOf is the commit that repo's tag names, which the release workflow
+// ran at: an attestation of another commit is another release's, whatever
+// it was made by.
+func (k *Checker) commitOf(ctx context.Context, repo, tag string) (string, error) {
+	type object struct {
+		Object struct {
+			SHA  string `json:"sha"`
+			Type string `json:"type"`
+		} `json:"object"`
+	}
+	var ref object
+	if err := k.GitHub.Get(ctx, "repos/"+repo+"/git/ref/tags/"+url.PathEscape(tag), &ref); err != nil {
+		return "", err
+	}
+	if ref.Object.Type == "tag" { // an annotated tag names its commit
+		sha := ref.Object.SHA
+		if !commitSHA.MatchString(sha) {
+			return "", fmt.Errorf("GitHub names the tag %q", sha)
+		}
+		ref = object{}
+		if err := k.GitHub.Get(ctx, "repos/"+repo+"/git/tags/"+sha, &ref); err != nil {
+			return "", err
+		}
+	}
+	if ref.Object.Type != "commit" || !commitSHA.MatchString(ref.Object.SHA) {
+		return "", fmt.Errorf("GitHub names a %s %q, not a commit", ref.Object.Type, ref.Object.SHA)
+	}
+	return ref.Object.SHA, nil
 }
 
 // fromAPI asks GitHub's attestations API for the bundles of digest.
@@ -151,7 +239,7 @@ func (k *Checker) fromAPI(ctx context.Context, repo string, digest []byte) ([][]
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("could not be checked (%v)", err)
+		return nil, fmt.Errorf("%w (%v)", errUnchecked, err)
 	}
 	var out [][]byte
 	for _, a := range answer.Attestations {
@@ -175,14 +263,28 @@ func (k *Checker) roots(ctx context.Context) (root.TrustedMaterial, error) {
 	return k.material, k.err
 }
 
-// Identity is the certificate of repo's workflow at tag: run by the tag's
-// push, or by hand on main (where a release can be made from).
-func Identity(repo, tag, workflow string) verify.CertificateIdentity {
-	san := "^https://github\\.com/" + regexp.QuoteMeta(repo) + "/\\.github/workflows/" + regexp.QuoteMeta(workflow) +
+// Identity is the certificate of repo's workflow for the release tag: run
+// by the tag's push, or by hand on main (where a release can be made from),
+// at commit, which is the one the tag names. The workflow on main vouched
+// for every release it made, so without the commit an older release's file
+// and attestation passed for a newer one's.
+func Identity(repo, tag, workflow, commit string) verify.CertificateIdentity {
+	pattern := "^https://github\\.com/" + regexp.QuoteMeta(repo) + "/\\.github/workflows/" + regexp.QuoteMeta(workflow) +
 		"@refs/(tags/" + regexp.QuoteMeta(tag) + "|heads/main)$"
-	id, err := verify.NewShortCertificateIdentity(issuer, "", "", san)
+	san, err := verify.NewSANMatcher("", pattern)
 	if err != nil {
 		panic(err) // the pattern is ours
+	}
+	by, err := verify.NewIssuerMatcher(issuer, "")
+	if err != nil {
+		panic(err)
+	}
+	if commit == "" {
+		commit = "no commit" // an empty one would not be compared
+	}
+	id, err := verify.NewCertificateIdentity(san, by, certificate.Extensions{SourceRepositoryDigest: commit})
+	if err != nil {
+		panic(err)
 	}
 	return id
 }

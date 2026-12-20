@@ -43,7 +43,10 @@ func newEnv(t *testing.T) *env {
 	e.vars = append(os.Environ(),
 		"CAIRO_HOME="+e.home, "CAIRO_GITHUB_API="+e.gh.URL, "CAIRO_GITHUB_URL="+e.gh.URL, "CAIRO_REGISTRY_URL="+e.gh.URL, "CAIRO_DOCKERHUB_URL="+e.gh.URL,
 		"CAIRO_PACKAGIST_URL="+e.gh.URL, "CAIRO_PECL_URL="+e.gh.URL,
-		"CAIRO_RUNTIME=", "CAIRO_REQUIRE_ATTESTATION=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir())
+		"CAIRO_RUNTIME=", "CAIRO_CONFIG=", "CAIRO_BINARY=", "GITHUB_TOKEN=", "XDG_RUNTIME_DIR="+t.TempDir(),
+		// The releases of the tests are no workflow's, so none is attested:
+		// they are taken by their sums (TestAttestationOfTheRuntime sets it).
+		"CAIRO_REQUIRE_ATTESTATION=0")
 	return e
 }
 
@@ -206,19 +209,33 @@ func TestInitForAFramework(t *testing.T) {
 	contains(t, "cairo.yml", read(t, filepath.Join(sf, "cairo.yml")), "entry: public/index.php", "framework: symfony")
 }
 
-// A release without an attestation is installed with a word, and refused
-// where CAIRO_REQUIRE_ATTESTATION=1 asks for one.
+// A release from before attestations is installed with a word. A release
+// after them that shows none is refused, as is any release where
+// CAIRO_REQUIRE_ATTESTATION=1 asks for one, and CAIRO_REQUIRE_ATTESTATION=0
+// takes it by its sums.
 func TestAttestationOfTheRuntime(t *testing.T) {
-	e := newEnv(t)
-	app := t.TempDir()
-	out := e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer")
-	contains(t, "init", out, "cairo-php8.4-linux-amd64 of cairophp/cairo v0.18.0 has no attestation: checked by its SHA-256 alone")
-	e = newEnv(t)
-	e.vars = append(e.vars, "CAIRO_REQUIRE_ATTESTATION=1")
-	app = t.TempDir()
-	contains(t, "init", e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer"), "the runtime is not installed yet")
-	e.fails(app, "has no attestation, and CAIRO_REQUIRE_ATTESTATION=1 refuses it", "install")
-	if _, err := os.Stat(filepath.Join(e.home, "runtimes", "v0.18.0", "php8.4", "cairo-runtime")); err == nil {
-		t.Error("a runtime that was refused is in the store")
+	for _, c := range []struct{ cairo, setting, refused string }{
+		{"0.18", "", ""},
+		{"0.19", "", "has no attestation: not used. Every release after 0.18.0 is attested"},
+		{"0.18", "1", "has no attestation, and CAIRO_REQUIRE_ATTESTATION=1 refuses it"},
+		{"0.19", "0", ""},
+	} {
+		e := newEnv(t)
+		e.vars = append(e.vars, "CAIRO_REQUIRE_ATTESTATION="+c.setting)
+		app := t.TempDir()
+		out := e.must(app, "init", "--cairo", c.cairo, "--php", "8.4", "--no-composer")
+		runtime := filepath.Join(e.home, "runtimes", "v"+c.cairo+".0", "php8.4", "cairo-runtime")
+		if c.refused == "" {
+			contains(t, "init", out, "cairo-php8.4-linux-amd64 of cairophp/cairo v"+c.cairo+".0 has no attestation: checked by its SHA-256 alone")
+			if info, err := os.Stat(runtime); err != nil || info.Mode().Perm() != 0o755 {
+				t.Errorf("Cairo %s, setting %q: the runtime in the store: %v", c.cairo, c.setting, err)
+			}
+			continue
+		}
+		contains(t, "init", out, "the runtime is not installed yet")
+		e.fails(app, c.refused, "install")
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(runtime), "*")); len(left) != 0 {
+			t.Errorf("Cairo %s, setting %q: a runtime that was refused left %v in the store", c.cairo, c.setting, left)
+		}
 	}
 }
