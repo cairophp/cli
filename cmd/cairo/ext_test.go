@@ -253,3 +253,25 @@ func TestPinsOutliveTheRelease(t *testing.T) {
 	contains(t, "install", e.must(app, "install"), "pinned for PHP 8.4: cairo ext update pins them for PHP 8.5")
 	contains(t, "cairo.lock", read(t, lockFile), `"php": "8.5"`, `"pecl": "apcu-5.1.28"`)
 }
+
+// An app whose cairo.yml names extensions and that has no cairo.lock yet
+// (a checkout before its first cairo install): ext remove takes them out
+// of cairo.yml and writes no lock.
+func TestExtRemoveWithoutALock(t *testing.T) {
+	e := newEnv(t)
+	app := t.TempDir()
+	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	lockFile := filepath.Join(app, "cairo.lock")
+	os.Remove(lockFile)
+	yml := filepath.Join(app, "cairo.yml")
+	os.WriteFile(yml, []byte(read(t, yml)+"build:\n  extensions: [intl, gd]\n"), 0o644)
+
+	e.fails(app, "cairo.yml's build: has no extension apcu", "ext", "remove", "apcu")
+	contains(t, "ext remove", e.must(app, "ext", "remove", "intl"), "Removed intl from cairo.yml")
+	if got := read(t, yml); strings.Contains(got, "intl") || !strings.Contains(got, "gd") {
+		t.Errorf("cairo.yml after ext remove intl:\n%s", got)
+	}
+	if _, err := os.Stat(lockFile); err == nil {
+		t.Error("ext remove wrote a cairo.lock for an app that had none")
+	}
+}
