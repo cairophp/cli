@@ -254,14 +254,20 @@ func (c *cli) repin(ctx context.Context, p *project, l *lock.Lock, fresh []phpex
 	return nil
 }
 
-// advise reports Packagist's advisories of the pinned PIE packages: a
-// build reports them as well, and cairo build --strict refuses them.
+// advise reports Packagist's advisories of the pinned PIE packages, and
+// those whose versions it cannot read as ones that may apply: a build
+// reports both as well, and cairo build --strict refuses them.
 func (c *cli) advise(ctx context.Context, l *lock.Lock) {
 	found, err := extpin.Advisories(ctx, l.Extensions)
 	if err != nil {
 		fmt.Fprintln(c.errw, "cairo: Packagist's security advisories could not be read:", err)
 	}
 	for _, a := range found {
+		if a.Unread {
+			fmt.Fprintf(c.out, "Advisory %s of %s names its versions as %q, which cannot be read here: it may apply to the pinned version. %s %s\n",
+				a.ID, a.Package, a.Affected, a.Title, a.Link)
+			continue
+		}
 		fmt.Fprintf(c.out, "Known vulnerability of %s: %s (%s, versions %s) %s\n", a.Package, a.Title, a.ID, a.Affected, a.Link)
 	}
 }

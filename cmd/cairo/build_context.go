@@ -3,9 +3,7 @@ package main
 import (
 	"encoding/csv"
 	"encoding/json"
-	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -45,11 +43,7 @@ func buildContext(p *project, l *lock.Lock, work string, files []string, dockerf
 		if err := os.MkdirAll(dst, 0o755); err != nil {
 			return "", "", err
 		}
-		rust := exists(filepath.Join(p.dir, filepath.FromSlash(f), "Cargo.toml"))
-		if err := phpext.CopyFolder(p.dir, f, dst, func(name string, d fs.DirEntry) bool {
-			// Hidden files (.env, .git) and what cargo built are never read.
-			return strings.HasPrefix(path.Base(name), ".") || rust && name == "target" && d.IsDir()
-		}); err != nil {
+		if err := phpext.CopyFolder(p.dir, f, dst, p.notSent(f)); err != nil {
 			return "", "", err
 		}
 	}

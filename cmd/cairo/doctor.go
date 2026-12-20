@@ -76,8 +76,10 @@ func (c *cli) doctorLock(ctx context.Context, p *project, l *lock.Lock, line fun
 		follows = " (cairo.yml asks for another: cairo install)"
 	}
 	line("Cairo", "%s on PHP %s%s%s", bare(l.Cairo), l.PHP, follows, c.newer(ctx, release.Runtime, l.Cairo))
-	switch b, _ := p.readBuilt(); {
-	case needsBuild(p.file.Build) && (b == nil || b.Inputs != inputsOf(l, p.file.Build)):
+	b, _ := p.readBuilt()
+	current, _ := p.current(l, b)
+	switch {
+	case needsBuild(p.file.Build) && !current:
 		line("Runtime", "the app's own, not built for this cairo.yml: cairo build")
 	case needsBuild(p.file.Build) && b.Kind == kindImage:
 		line("Runtime", "the app's image %s", b.Image)

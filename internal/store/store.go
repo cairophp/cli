@@ -74,14 +74,24 @@ func Ensure(ctx context.Context, c *release.Client, k *attest.Checker, l *lock.L
 	fmt.Fprintf(progress, "Downloading Cairo %s for PHP %s (%s)\n", strings.TrimPrefix(l.Cairo, "v"), l.PHP, asset.Name)
 	ctx, cancel := context.WithTimeout(ctx, release.Timeout)
 	defer cancel()
-	if err := c.Fetch(ctx, release.Runtime, l.Cairo, asset.Name, asset.SHA256, path, maxBinary); err != nil {
+	// The download has the runtime's path only once it was checked and can
+	// run: a file that is there is taken for the runtime by its sum alone.
+	next := path + ".next"
+	if err := c.Fetch(ctx, release.Runtime, l.Cairo, asset.Name, asset.SHA256, next, maxBinary); err != nil {
 		return "", err
 	}
-	if err := k.File(ctx, release.Runtime, l.Cairo, asset.Name, path); err != nil {
-		os.Remove(path)
+	err = k.File(ctx, release.Runtime, l.Cairo, asset.Name, next)
+	if err == nil {
+		err = os.Chmod(next, 0o755)
+	}
+	if err == nil {
+		err = os.Rename(next, path)
+	}
+	if err != nil {
+		os.Remove(next)
 		return "", err
 	}
-	return path, os.Chmod(path, 0o755)
+	return path, nil
 }
 
 // checkOnce checks the runtime at path against the lock the first time a

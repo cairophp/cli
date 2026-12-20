@@ -66,15 +66,17 @@ checked against the lock before it runs.
 Every runtime the CLI installs, and the CLI itself on `cairo upgrade --cli`,
 is also checked against its release's attestation: signed through Sigstore
 by GitHub, it says the file was built by the repository's release workflow
-for that release (`release.yml` on the tag, or on main for a release run by
-hand). The attestation is the release's `attestation.sigstore.json`, or
-GitHub's attestations API. In Docker the image of the lock is checked the
-same way, by its digest (`image.yml`). A file that an attestation does not
-vouch for is refused. Releases from before attestations (Cairo up to
-0.18, the CLI up to 0.1) have none: they are installed with a warning, as
-is a file whose check could not be made (GitHub or Sigstore cannot be
-reached). `CAIRO_REQUIRE_ATTESTATION=1` refuses both. Sigstore's roots are
-kept in `$CAIRO_HOME/sigstore`.
+(`release.yml` on the tag, or on main for a release run by hand) at the
+commit that the release's tag names. The attestation is the release's
+`attestation.sigstore.json`, or GitHub's attestations API. In Docker the
+image of the lock is checked the same way, by its digest (`image.yml`). A
+file that an attestation does not vouch for is refused. Releases from
+before attestations (Cairo up to 0.18.0, the CLI up to 0.1.1) have none and
+are installed with a warning. Every later release has one: a later release
+that shows none, or whose check could not be made (GitHub or Sigstore
+cannot be reached), is refused. `CAIRO_REQUIRE_ATTESTATION=0` installs it
+with a warning, for a network that cannot reach Sigstore, and `=1` refuses
+the older releases too. Sigstore's roots are kept in `$CAIRO_HOME/sigstore`.
 
 ## Extensions
 
@@ -100,7 +102,8 @@ the app's PHP, or binaries alone. The first pin of a package is trusted
 once, with its repository and commit printed; `cairo ext update` pins
 again and prints what changed. Packagist's security advisories of the
 pinned packages are printed at each pin and each build, and `--strict`
-refuses to build with one.
+refuses to build with one. An advisory whose versions cannot be read is
+printed as one that may apply, and `--strict` refuses that too.
 
 `cairo build` compiles the extensions into the release's static binary in
 Docker, with the builder of the release, by its digest: one step fetches
@@ -142,7 +145,7 @@ newer (BuildKit).
 |----------|--------|
 | `CAIRO_HOME` | Where the runtimes and the skills are kept (default `~/.cairo`) |
 | `CAIRO_RUNTIME=docker` | Run the runtime in Docker on Linux too |
-| `CAIRO_REQUIRE_ATTESTATION` | `1`: install nothing whose attestation was not checked (a release from before attestations, or GitHub or Sigstore out of reach) |
+| `CAIRO_REQUIRE_ATTESTATION` | What becomes of a download whose attestation could not be checked. Unset: refused for a release that has attestations (after Cairo 0.18.0, the CLI 0.1.1), a warning for an older one. `1`: refused for every release. `0`: a warning for every release. An attestation that does not vouch is refused whatever this says |
 | `GITHUB_TOKEN` | Sent to GitHub's API alone, for its rate limit; never with a download |
 | `CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL` | A mirror of GitHub's API and downloads |
 | `CAIRO_PACKAGIST_URL`, `CAIRO_PECL_URL` | A mirror of Packagist and of PECL, for `cairo ext add` and `cairo ext update` |

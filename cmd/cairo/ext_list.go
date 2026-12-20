@@ -27,10 +27,7 @@ func (c *cli) extList(ctx context.Context, p *project) error {
 		fmt.Fprintln(c.out, "cairo.yml's build: has no extension")
 	}
 	for _, w := range wants {
-		i := -1
-		if l != nil {
-			i = slices.IndexFunc(l.Extensions, w.matches)
-		}
+		i := slices.IndexFunc(pinsOf(l), w.matches)
 		if i < 0 {
 			fmt.Fprintf(c.out, "%s: not pinned (cairo ext update %s pins it)\n", w, w)
 			continue
@@ -69,7 +66,7 @@ func (c *cli) extCheck(ctx context.Context, p *project) error {
 		}
 		lacking++
 		switch {
-		case l != nil && slices.ContainsFunc(wants, func(w want) bool { return w.named(name, l.Extensions) }):
+		case slices.ContainsFunc(wants, func(w want) bool { return w.named(name, pinsOf(l)) }):
 			fmt.Fprintf(c.out, "%s: in cairo.yml, not built yet: cairo build\n", name)
 		case slices.Contains(phpExtensions, name):
 			fmt.Fprintf(c.out, "%s: cairo ext add %s\n", name, name)

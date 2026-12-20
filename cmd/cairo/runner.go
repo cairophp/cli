@@ -42,7 +42,9 @@ func (c *cli) runnerFor(ctx context.Context, p *project) (*runner, error) {
 	if !needsBuild(p.file.Build) {
 		return c.releaseRunner(ctx, p, l)
 	}
-	if b == nil || b.Inputs != inputsOf(l, p.file.Build) {
+	if ok, err := p.current(l, b); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, errNotBuilt
 	}
 	if b.Kind == kindImage {
@@ -56,7 +58,7 @@ func (c *cli) runnerFor(ctx context.Context, p *project) (*runner, error) {
 	return r, nil
 }
 
-var errNotBuilt = errors.New("cairo.yml's build: is not built, or has changed since: run cairo build")
+var errNotBuilt = errors.New("cairo.yml's build: is not built, or it or a folder it names has changed since: run cairo build")
 
 // releaseRunner is the release's runtime, downloaded where it is not there.
 func (c *cli) releaseRunner(ctx context.Context, p *project, l *lock.Lock) (*runner, error) {

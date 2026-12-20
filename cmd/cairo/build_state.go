@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,9 +10,6 @@ import (
 	"regexp"
 
 	"github.com/cairophp/cairo/config"
-	"github.com/cairophp/cairo/phpext"
-
-	"github.com/cairophp/cli/internal/lock"
 )
 
 // The app's own runtime, which cairo build makes, is kept in .cairo: a
@@ -32,6 +27,7 @@ type built struct {
 	Kind   string `json:"kind"`            // binary or image
 	Image  string `json:"image,omitempty"` // for an image
 	Inputs string `json:"inputs"`          // inputsOf when it was built
+	Looks  string `json:"looks,omitempty"` // looksOf when it was built or last compared
 	Cairo  string `json:"cairo"`           // the release it was built on
 	PHP    string `json:"php"`
 }
@@ -78,16 +74,4 @@ func (p *project) writeBuilt(b *built) error {
 // needsBuild says whether cairo.yml asks for an own runtime.
 func needsBuild(b config.Build) bool {
 	return len(b.Extensions) > 0 || len(b.PECL) > 0 || len(b.PIE) > 0 || len(b.Folders) > 0 || len(b.Go) > 0 || b.Rust != ""
-}
-
-// inputsOf is what an own runtime is made of: when it changes, the
-// runtime is built again. A pin that cairo ext update moved is a change.
-func inputsOf(l *lock.Lock, b config.Build) string {
-	data, _ := json.Marshal(struct {
-		Cairo, PHP string
-		Build      config.Build
-		Pins       []phpext.Extension
-	}{l.Cairo, l.PHP, b, l.Extensions})
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
 }

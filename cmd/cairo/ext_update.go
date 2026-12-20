@@ -74,6 +74,15 @@ func choose(wants []want, pins []phpext.Extension, names []string) ([]want, erro
 	return out, nil
 }
 
+// pinsOf returns the pins of l, and none for an app that has no cairo.lock
+// yet (lock.Read's nil).
+func pinsOf(l *lock.Lock) []phpext.Extension {
+	if l == nil {
+		return nil
+	}
+	return l.Extensions
+}
+
 // named says whether name names w: as cairo.yml does, or by its pinned
 // module.
 func (w want) named(name string, pins []phpext.Extension) bool {
@@ -95,7 +104,7 @@ func (c *cli) extRemove(p *project, names []string) error {
 		return err
 	}
 	wants := wantsOf(p.file.Build)
-	gone, err := choose(wants, l.Extensions, names)
+	gone, err := choose(wants, pinsOf(l), names)
 	if err != nil {
 		return fmt.Errorf("ext remove: %w", err)
 	}

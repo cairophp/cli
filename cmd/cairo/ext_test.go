@@ -253,3 +253,48 @@ func TestPinsOutliveTheRelease(t *testing.T) {
 	contains(t, "install", e.must(app, "install"), "pinned for PHP 8.4: cairo ext update pins them for PHP 8.5")
 	contains(t, "cairo.lock", read(t, lockFile), `"php": "8.5"`, `"pecl": "apcu-5.1.28"`)
 }
+
+// An app whose cairo.yml names extensions and that has no cairo.lock yet
+// (a checkout before its first cairo install): ext remove takes them out
+// of cairo.yml and writes no lock.
+func TestExtRemoveWithoutALock(t *testing.T) {
+	e := newEnv(t)
+	app := t.TempDir()
+	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	lockFile := filepath.Join(app, "cairo.lock")
+	os.Remove(lockFile)
+	yml := filepath.Join(app, "cairo.yml")
+	os.WriteFile(yml, []byte(read(t, yml)+"build:\n  extensions: [intl, gd]\n"), 0o644)
+
+	e.fails(app, "cairo.yml's build: has no extension apcu", "ext", "remove", "apcu")
+	contains(t, "ext remove", e.must(app, "ext", "remove", "intl"), "Removed intl from cairo.yml")
+	if got := read(t, yml); strings.Contains(got, "intl") || !strings.Contains(got, "gd") {
+		t.Errorf("cairo.yml after ext remove intl:\n%s", got)
+	}
+	if _, err := os.Stat(lockFile); err == nil {
+		t.Error("ext remove wrote a cairo.lock for an app that had none")
+	}
+}
+
+// Packagist's advisories of a pinned package: the one that takes the
+// pinned version, the one whose versions cannot be read, which may, and
+// not the one of other versions.
+func TestAdvisoriesOfThePins(t *testing.T) {
+	e := newEnv(t)
+	e.sources()
+	e.gh.serves("/api/security-advisories/", []byte(`{"advisories":{"phpredis/phpredis":[
+		{"advisoryId":"PKSA-1","title":"takes the pin","affectedVersions":">=6.0,<6.4","link":"https://example.test/1"},
+		{"advisoryId":"PKSA-2","title":"in a form of its own","affectedVersions":"six point something","link":"https://example.test/2"},
+		{"advisoryId":"PKSA-3","title":"of older versions","affectedVersions":"<5.0","link":"https://example.test/3"}]}}`))
+	app := t.TempDir()
+	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	for _, args := range [][]string{{"ext", "add", "--pie", "phpredis/phpredis"}, {"ext", "update", "redis"}} {
+		out := e.must(app, args...)
+		contains(t, strings.Join(args, " "), out,
+			"Known vulnerability of phpredis/phpredis: takes the pin (PKSA-1, versions >=6.0,<6.4) https://example.test/1",
+			`Advisory PKSA-2 of phpredis/phpredis names its versions as "six point something", which cannot be read here: it may apply`)
+		if strings.Contains(out, "PKSA-3") {
+			t.Errorf("%v names an advisory of other versions:\n%s", args, out)
+		}
+	}
+}

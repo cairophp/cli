@@ -15,7 +15,9 @@
   app's PHP, and one that ships binaries alone. `cairo ext update` pins
   again and says what changed, `cairo ext check` names what
   `composer.json` requires and the runtime lacks, and the advisories that
-  Packagist has of a pinned package are printed.
+  Packagist has of a pinned package are printed. One whose affected
+  versions cannot be read is printed as an advisory that may apply, and
+  hides no other.
 - `cairo build` compiles the pinned extensions into the release's static
   binary with the release's builder, in two steps: the sources are fetched
   and checked against their pins, then compiled with no network as an
@@ -30,14 +32,19 @@
 - Every runtime the CLI installs, the skills archive and the CLI itself on
   `cairo upgrade --cli` are checked against their release's attestation
   (GitHub's build provenance, signed through Sigstore): built by the
-  repository's release workflow for that release. In Docker, the lock's
-  image is checked by its digest. What an attestation does not vouch for
-  is refused; a release from before attestations, or a check that could
-  not be made, is installed with a warning, and refused under
-  `CAIRO_REQUIRE_ATTESTATION=1`. `install.sh` checks the same with
-  GitHub's CLI where it is installed and signed in. The release publishes
-  its attestation as `attestation.sigstore.json`. The CLI is about 7 MB
-  larger for it (sigstore-go).
+  repository's release workflow, at the commit that the release's tag
+  names. In Docker, the lock's image is checked by its digest. What an
+  attestation does not vouch for is refused. A release from before
+  attestations (Cairo up to 0.18.0, the CLI up to 0.1.1) has none and is
+  installed with a warning. Every later release has one, so a later
+  release that shows none, or whose check could not be made, is refused:
+  `CAIRO_REQUIRE_ATTESTATION=0` installs it with a warning, and `=1`
+  refuses the older releases too. `install.sh` checks the same with
+  GitHub's CLI where it is installed and signed in; without it the script
+  says so and goes by `SHA256SUMS`, and still refuses a later release
+  whose attestation is missing. The release publishes its attestation as
+  `attestation.sigstore.json`. The CLI is about 7 MB larger for it
+  (sigstore-go).
 
 ### Changed
 
@@ -58,6 +65,16 @@
   SHA-256 before it runs: the first time a lock names it and again when
   the file or the lock changes. The skills archive is checked each time it
   is used.
+- The app's own runtime counts as built only while the folders that
+  `build:` names are what it was built from: a change inside the app's own
+  extension, Go module or Rust package went unnoticed, and `cairo serve`
+  ran the old binary without a word. The files are read only when they
+  look different from the last time (their names, sizes and times), so a
+  command costs a listing of the folders. A runtime built by an older CLI
+  from such a folder is built again once.
+- A runtime has its place in the store only once it was checked and can
+  run: a download that was stopped in the middle left a file there that
+  later commands took by its SHA-256 and could not start.
 - The lock names the release's native image and builder images by their
   digests too (`images:`), and `cairo docker` writes `composer:2` by its
   digest on Docker Hub: an app's own image is built from the same images
