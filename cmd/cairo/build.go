@@ -69,11 +69,19 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 	if err := c.attest.Image(ctx, release.Runtime, l.Cairo, from); err != nil {
 		return err
 	}
-	b := &built{Kind: kindBinary, Inputs: inputsOf(l, p.file.Build), Cairo: l.Cairo, PHP: l.PHP}
+	// What it is made of is read before the build is: a file that changes
+	// meanwhile leaves a runtime that is not current, never the reverse.
+	b := &built{Kind: kindBinary, Cairo: l.Cairo, PHP: l.PHP}
+	if b.Inputs, err = p.inputsOf(l); err != nil {
+		return err
+	}
+	if b.Looks, err = p.looksOf(l); err != nil {
+		return err
+	}
 	switch {
 	case img.Debian != nil:
 		b.Kind = kindImage
-		b.Image, err = c.buildImage(ctx, p, l, img)
+		b.Image, err = c.buildImage(ctx, p, l, img, b.Inputs)
 	case img.Runtime.Legacy:
 		err = c.buildLegacy(ctx, p, img.Runtime)
 	default:
@@ -160,7 +168,7 @@ func builderRun(dir, bin string, r *scaffold.Runtime, owner string) []string {
 // buildImage builds the release's Debian image with the app's extensions,
 // and says which extensions of the release's binary the image does not
 // have.
-func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaffold.Image) (string, error) {
+func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaffold.Image, inputs string) (string, error) {
 	work, err := os.MkdirTemp("", "cairo-build-")
 	if err != nil {
 		return "", err
@@ -170,7 +178,6 @@ func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaf
 	if err != nil {
 		return "", err
 	}
-	inputs := inputsOf(l, p.file.Build)
 	tag := "cairo-app-" + strings.TrimPrefix(dockerrun.Container(p.dir), "cairo-") + ":" + inputs[:12]
 	fmt.Fprintf(c.errw, "Building the app's image %s from %s\n", tag, img.Base)
 	if err := c.docker(ctx, "build", "--file", dockerfile, "--tag", tag, "--", dir); err != nil {

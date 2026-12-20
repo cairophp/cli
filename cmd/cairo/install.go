@@ -31,7 +31,8 @@ func installCommand(ctx context.Context, c *cli, args []string) error {
 		return err
 	}
 	if needsBuild(p.file.Build) {
-		if b, _ := p.readBuilt(); b == nil || b.Inputs != inputsOf(l, p.file.Build) {
+		b, _ := p.readBuilt()
+		if ok, _ := p.current(l, b); !ok {
 			fmt.Fprintln(c.out, "cairo.yml's build: asks for the app's own runtime: run cairo build")
 		}
 	}

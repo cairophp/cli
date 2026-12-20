@@ -63,6 +63,13 @@
   SHA-256 before it runs: the first time a lock names it and again when
   the file or the lock changes. The skills archive is checked each time it
   is used.
+- The app's own runtime counts as built only while the folders that
+  `build:` names are what it was built from: a change inside the app's own
+  extension, Go module or Rust package went unnoticed, and `cairo serve`
+  ran the old binary without a word. The files are read only when they
+  look different from the last time (their names, sizes and times), so a
+  command costs a listing of the folders. A runtime built by an older CLI
+  from such a folder is built again once.
 - A runtime has its place in the store only once it was checked and can
   run: a download that was stopped in the middle left a file there that
   later commands took by its SHA-256 and could not start.
