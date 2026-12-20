@@ -275,3 +275,26 @@ func TestExtRemoveWithoutALock(t *testing.T) {
 		t.Error("ext remove wrote a cairo.lock for an app that had none")
 	}
 }
+
+// Packagist's advisories of a pinned package: the one that takes the
+// pinned version, the one whose versions cannot be read, which may, and
+// not the one of other versions.
+func TestAdvisoriesOfThePins(t *testing.T) {
+	e := newEnv(t)
+	e.sources()
+	e.gh.serves("/api/security-advisories/", []byte(`{"advisories":{"phpredis/phpredis":[
+		{"advisoryId":"PKSA-1","title":"takes the pin","affectedVersions":">=6.0,<6.4","link":"https://example.test/1"},
+		{"advisoryId":"PKSA-2","title":"in a form of its own","affectedVersions":"six point something","link":"https://example.test/2"},
+		{"advisoryId":"PKSA-3","title":"of older versions","affectedVersions":"<5.0","link":"https://example.test/3"}]}}`))
+	app := t.TempDir()
+	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	for _, args := range [][]string{{"ext", "add", "--pie", "phpredis/phpredis"}, {"ext", "update", "redis"}} {
+		out := e.must(app, args...)
+		contains(t, strings.Join(args, " "), out,
+			"Known vulnerability of phpredis/phpredis: takes the pin (PKSA-1, versions >=6.0,<6.4) https://example.test/1",
+			`Advisory PKSA-2 of phpredis/phpredis names its versions as "six point something", which cannot be read here: it may apply`)
+		if strings.Contains(out, "PKSA-3") {
+			t.Errorf("%v names an advisory of other versions:\n%s", args, out)
+		}
+	}
+}

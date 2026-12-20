@@ -15,7 +15,9 @@
   app's PHP, and one that ships binaries alone. `cairo ext update` pins
   again and says what changed, `cairo ext check` names what
   `composer.json` requires and the runtime lacks, and the advisories that
-  Packagist has of a pinned package are printed.
+  Packagist has of a pinned package are printed. One whose affected
+  versions cannot be read is printed as an advisory that may apply, and
+  hides no other.
 - `cairo build` compiles the pinned extensions into the release's static
   binary with the release's builder, in two steps: the sources are fetched
   and checked against their pins, then compiled with no network as an

@@ -3,7 +3,7 @@ module github.com/cairophp/cli
 go 1.27.5
 
 require (
-	github.com/cairophp/cairo v0.18.1-0.20261219114812-adbe5fd4df26
+	github.com/cairophp/cairo v0.18.1-0.20261220205149-da82b8bb0dee
 	github.com/sigstore/sigstore-go v1.4.2
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/mod v0.44.0

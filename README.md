@@ -102,7 +102,8 @@ the app's PHP, or binaries alone. The first pin of a package is trusted
 once, with its repository and commit printed; `cairo ext update` pins
 again and prints what changed. Packagist's security advisories of the
 pinned packages are printed at each pin and each build, and `--strict`
-refuses to build with one.
+refuses to build with one. An advisory whose versions cannot be read is
+printed as one that may apply, and `--strict` refuses that too.
 
 `cairo build` compiles the extensions into the release's static binary in
 Docker, with the builder of the release, by its digest: one step fetches

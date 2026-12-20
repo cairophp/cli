@@ -68,8 +68,8 @@ github.com/aws/smithy-go v1.28.11 h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI
 github.com/aws/smithy-go v1.28.11/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
 github.com/bufbuild/protocompile v0.14.1 h1:iA73zAf/fyljNjQKwYzUHD6AD4R8KMasmwa/FBatYVw=
 github.com/bufbuild/protocompile v0.14.1/go.mod h1:ppVdAIhbr2H8asPk6k4pY7t9zB1OU5DoEw9xY/FUi1c=
-github.com/cairophp/cairo v0.18.1-0.20261219114812-adbe5fd4df26 h1:QLp/ngKQnfSv2IpzbH3t3n8Bc2zh63BBefpXAQWgt5c=
-github.com/cairophp/cairo v0.18.1-0.20261219114812-adbe5fd4df26/go.mod h1:iMRRFSddH47vpjlZ6Lwkuy+SB0XHvbY0IkQm7VYm3uE=
+github.com/cairophp/cairo v0.18.1-0.20261220205149-da82b8bb0dee h1:mv9GnkFIacvK/OEtA/sGjgfs7pdl7QA2Wr9qyumTyvE=
+github.com/cairophp/cairo v0.18.1-0.20261220205149-da82b8bb0dee/go.mod h1:iMRRFSddH47vpjlZ6Lwkuy+SB0XHvbY0IkQm7VYm3uE=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cenkalti/backoff/v5 v5.0.3 h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=
