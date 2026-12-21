@@ -40,9 +40,13 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 	}}
 	g.Server = httptest.NewServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.Close)
-	for _, tag := range []string{"v0.18.0", "v0.19.0"} {
+	for _, tag := range []string{"v0.19.0", "v0.20.0"} {
 		g.cairo(tag, "8.4", "8.5")
 	}
+	// Releases of numbers that the CLI knows: one older than it runs, and
+	// one from before attestations, whose files are not the ones it pins.
+	g.cairo("v0.17.0", "8.4")
+	g.cairo("v0.18.0", "8.4")
 	g.release("cairophp/cli", "v0.2.0", map[string][]byte{
 		"cairo-" + runtime.GOOS + "-" + runtime.GOARCH: []byte("#!/bin/sh\necho the new cli\n"),
 	})

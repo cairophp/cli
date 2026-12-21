@@ -4,7 +4,6 @@
 package release
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -135,15 +134,22 @@ func Newer(a, b string) bool { return semver.Compare(a, b) > 0 }
 
 // Sums reads the SHA256SUMS of a release: asset name => hex digest.
 func (c *Client) Sums(ctx context.Context, repo, tag string) (map[string]string, error) {
-	body, err := c.open(ctx, c.assetURL(repo, tag, Sums), false)
+	body, err := c.Small(ctx, repo, tag, Sums, maxSums)
 	if err != nil {
 		return nil, err
 	}
-	defer body.Close()
+	sums := ParseSums(body)
+	if len(sums) == 0 {
+		return nil, fmt.Errorf("%s of %s %s lists no file", Sums, repo, tag)
+	}
+	return sums, nil
+}
+
+// ParseSums reads a SHA256SUMS: asset name => hex digest.
+func ParseSums(body []byte) map[string]string {
 	sums := map[string]string{}
-	sc := bufio.NewScanner(io.LimitReader(body, maxSums))
-	for sc.Scan() {
-		sum, name, ok := strings.Cut(strings.TrimSpace(sc.Text()), "  ")
+	for _, line := range strings.Split(string(body), "\n") {
+		sum, name, ok := strings.Cut(strings.TrimSpace(line), "  ")
 		if !ok {
 			continue
 		}
@@ -151,13 +157,7 @@ func (c *Client) Sums(ctx context.Context, repo, tag string) (map[string]string,
 			sums[strings.TrimPrefix(name, "*")] = sum
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("%s of %s %s: %w", Sums, repo, tag, err)
-	}
-	if len(sums) == 0 {
-		return nil, fmt.Errorf("%s of %s %s lists no file", Sums, repo, tag)
-	}
-	return sums, nil
+	return sums
 }
 
 // Fetch downloads an asset of a release into dst, at most max bytes, and

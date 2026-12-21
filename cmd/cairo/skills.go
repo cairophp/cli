@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -83,17 +82,13 @@ func (c *cli) publishSkills(ctx context.Context, p *project, l *lock.Lock, keep,
 	}
 	archive := filepath.Join(home, "skills", l.Cairo, l.Skills.Name)
 	if exists(archive) {
-		if err := store.CheckSum(archive, l.Skills.SHA256); err != nil {
+		if err := store.CheckOnce(ctx, c.attest, l.Cairo, l.Skills.Name, archive, l.Skills.SHA256); err != nil {
 			return err
 		}
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, release.Timeout)
 		defer cancel()
-		if err := c.gh.Fetch(ctx, release.Runtime, l.Cairo, l.Skills.Name, l.Skills.SHA256, archive, maxSkills); err != nil {
-			return err
-		}
-		if err := c.attest.File(ctx, release.Runtime, l.Cairo, l.Skills.Name, archive); err != nil {
-			os.Remove(archive)
+		if err := store.Download(ctx, c.gh, c.attest, l.Cairo, l.Skills.Name, l.Skills.SHA256, archive, maxSkills, 0o644); err != nil {
 			return err
 		}
 	}

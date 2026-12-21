@@ -105,6 +105,24 @@
 - `cairo.yml` and `cairo.lock` are written through a temporary file with a
   name of its own, and keep their mode.
 
+### Security
+
+- A release from before attestations is taken only as it was published:
+  Cairo 0.18.0 with the `SHA256SUMS` it was published with and its images
+  by the digests they were published with, the CLI 0.1.0 and 0.1.1 (and
+  `install.sh`) with their `SHA256SUMS`, whatever
+  `CAIRO_REQUIRE_ATTESTATION` says. Every other release needs its
+  attestation. Cairo older than 0.18.0 cannot read `cairo.yml`, and the
+  CLI turns it away.
+- An attestation vouches for a file or an image only under its own name.
+- A lock of a release after 0.18.0 names its images by their digest, and
+  each image of a release is checked the first time the machine runs it
+  (`cairo serve`, `cairo php` and the rest in Docker, and the builder of
+  `cairo build`); the first use needs GitHub and Sigstore once.
+- A runtime or skills archive that was taken without its attestation is
+  checked again at its next use, and the skills archive has its path only
+  once it was checked.
+
 ## [0.1.1] - 2026-12-17
 
 ### Fixed

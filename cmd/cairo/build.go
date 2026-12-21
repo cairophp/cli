@@ -18,8 +18,8 @@ import (
 
 	"github.com/cairophp/cli/internal/dockerrun"
 	"github.com/cairophp/cli/internal/lock"
-	"github.com/cairophp/cli/internal/release"
 	"github.com/cairophp/cli/internal/scaffold"
+	"github.com/cairophp/cli/internal/store"
 )
 
 // buildCommand makes the app's own runtime from cairo.yml's build: and the
@@ -66,7 +66,7 @@ func buildCommand(ctx context.Context, c *cli, args []string) error {
 	if img.Runtime != nil {
 		from = img.Runtime.Builder
 	}
-	if err := c.attest.Image(ctx, release.Runtime, l.Cairo, from); err != nil {
+	if err := store.ImageOnce(ctx, c.attest, l.Cairo, from); err != nil {
 		return err
 	}
 	// What it is made of is read before the build is: a file that changes

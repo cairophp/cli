@@ -49,23 +49,39 @@ trap 'rm -rf "$tmp"' EXIT
 curl -fsSL -o "$tmp/$asset" "$base/$asset"
 curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  fi
+}
 want="$(awk -v a="$asset" '$2 == a { print $1 }' "$tmp/SHA256SUMS")"
-if command -v sha256sum >/dev/null 2>&1; then
-  got="$(sha256sum "$tmp/$asset" | awk '{ print $1 }')"
-else
-  got="$(shasum -a 256 "$tmp/$asset" | awk '{ print $1 }')"
-fi
+got="$(sha256 "$tmp/$asset")"
 if [ -z "$want" ] || [ "$got" != "$want" ]; then
   echo "install.sh: $asset does not match the release's SHA256SUMS: not installed" >&2
   exit 1
 fi
 
 # Who built it. The releases up to 0.1.1 are from before attestations and
-# have none. Every later one has its own: where it is missing it was taken
-# away, which is refused as an attestation that does not vouch is. A check
-# that cannot be made here (no gh) is said.
+# have none: each is taken only with the SHA256SUMS it was published with,
+# whose SHA-256 is here. Every later one has its own attestation: where it
+# is missing it was taken away, which is refused as an attestation that
+# does not vouch is. A check that cannot be made here (no gh) is said.
 require="${CAIRO_REQUIRE_ATTESTATION:-}"
-case "$version" in v0.1.0 | v0.1.1) attested="" ;; *) attested=1 ;; esac
+case "$version" in
+  v0.1.0) pinned=4e00883de38cb6466cc4971d45bbbbaaaf9e0e4eb5472dc86db7644103f640bd ;;
+  v0.1.1) pinned=72c7140c18721484f01e677f47c5220d3aa48ded8d7b047a23438d363f3c4028 ;;
+  *) pinned="" ;;
+esac
+attested=1
+if [ -n "$pinned" ]; then
+  if [ "$(sha256 "$tmp/SHA256SUMS")" != "$pinned" ]; then
+    echo "install.sh: SHA256SUMS of $version is not the one it was released with: not installed" >&2
+    exit 1
+  fi
+  attested=""
+fi
 unchecked() {
   if [ "$require" = 1 ]; then
     echo "install.sh: $asset $1, and CAIRO_REQUIRE_ATTESTATION=1 refuses it: not installed" >&2
@@ -77,6 +93,8 @@ code="$(curl -sSL -o "$tmp/attestation.sigstore.json" -w '%{http_code}' "$base/a
 if [ "$code" = 404 ] && [ -n "$attested" ] && [ "$require" != 0 ]; then
   echo "install.sh: $asset of $version has no attestation, and every release after 0.1.1 has one: not installed (CAIRO_REQUIRE_ATTESTATION=0 installs it by SHA256SUMS alone)" >&2
   exit 1
+elif [ "$code" = 404 ] && [ -z "$attested" ]; then
+  unchecked "is from before attestations"
 elif [ "$code" = 404 ]; then
   unchecked "has no attestation"
 elif [ "$code" != 200 ]; then

@@ -116,6 +116,9 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 	if err != nil {
 		return nil, err
 	}
+	if release.Newer(lock.Oldest, tag) {
+		return nil, lock.TooOld(tag)
+	}
 	sums, err := c.gh.Sums(ctx, release.Runtime, tag)
 	if err != nil {
 		return nil, err
@@ -130,9 +133,13 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 		return nil, err
 	}
 	// The image runs the app where the runtime cannot (macOS, Windows): by
-	// its digest, the same bytes on every machine, as the binaries are.
+	// its digest, the same bytes on every machine, as the binaries are, and
+	// the one its attestation names. Only 0.18.0's may be locked by its tag.
+	attested := release.Newer(tag, lock.Oldest)
 	if digest, err := c.gh.ImageDigest(ctx, l.Image); err == nil {
 		l.Image += "@" + digest
+	} else if attested {
+		return nil, fmt.Errorf("the digest of %s could not be read (%v): run the command again where the registry answers", l.Image, err)
 	} else {
 		fmt.Fprintf(c.errw, "The image is locked by its tag: its digest could not be read (%v)\n", err)
 	}
@@ -145,7 +152,11 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 				l.Images = map[string]string{}
 			}
 			l.Images[kind] = image + "@" + digest
-		} else if !errors.Is(err, release.ErrNoSuchImage) {
+		} else if errors.Is(err, release.ErrNoSuchImage) {
+			continue
+		} else if attested {
+			return nil, fmt.Errorf("the digest of %s could not be read (%v): run the command again where the registry answers", image, err)
+		} else {
 			fmt.Fprintf(c.errw, "%s is locked by its tag: its digest could not be read (%v)\n", image, err)
 		}
 	}

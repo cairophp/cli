@@ -24,6 +24,15 @@ import (
 // Name is the lock's file name, next to cairo.yml.
 const Name = "cairo.lock"
 
+// Oldest is Cairo's oldest release that the CLI runs: the first that reads
+// cairo.yml, which the CLI hands the runtime.
+const Oldest = "v0.18.0"
+
+// TooOld is the error for a release of Cairo older than Oldest.
+func TooOld(tag string) error {
+	return fmt.Errorf("Cairo %s cannot read cairo.yml: the CLI runs Cairo %s and later", strings.TrimPrefix(tag, "v"), strings.TrimPrefix(Oldest, "v"))
+}
+
 // SkillsAsset is the release's archive of the skills for coding agents.
 const SkillsAsset = "cairo-skills.tar.gz"
 
@@ -91,6 +100,12 @@ func (l *Lock) check() error {
 	if !semver.IsValid(l.Cairo) || semver.Canonical(l.Cairo) != l.Cairo || !phpRE.MatchString(l.PHP) {
 		return fmt.Errorf("cairo %q and php %q are not a release and a PHP version", l.Cairo, l.PHP)
 	}
+	if semver.Compare(l.Cairo, Oldest) < 0 {
+		return TooOld(l.Cairo)
+	}
+	// An image of a release after Oldest is checked by the digest that its
+	// attestation names, so the lock names it by its digest.
+	attested := semver.Compare(l.Cairo, Oldest) > 0
 	for platform, a := range l.Assets {
 		if !slices.Contains(Platforms, platform) || a.Name != "cairo-php"+l.PHP+"-"+platform || !sha256RE.MatchString(a.SHA256) {
 			return fmt.Errorf("the runtime of %s is not one of the release's", platform)
@@ -99,7 +114,7 @@ func (l *Lock) check() error {
 	if s := l.Skills; s != nil && (s.Name != SkillsAsset || !sha256RE.MatchString(s.SHA256)) {
 		return errors.New("the skills are not the release's")
 	}
-	if !named(l.Image, Image(l.Cairo, l.PHP), false) {
+	if !named(l.Image, Image(l.Cairo, l.PHP), attested) {
 		return fmt.Errorf("the image %q is not the release's", l.Image)
 	}
 	for kind, image := range l.Images {
