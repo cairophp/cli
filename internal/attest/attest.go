@@ -254,6 +254,8 @@ func (k *Checker) roots(ctx context.Context) (root.TrustedMaterial, error) {
 		if k.material != nil {
 			return
 		}
+		ctx, cancel := context.WithTimeout(ctx, release.CallTimeout)
+		defer cancel()
 		opts := tuf.DefaultOptions().WithContext(ctx)
 		if k.Cache != "" {
 			opts = opts.WithCachePath(k.Cache)

@@ -49,7 +49,7 @@ func New() *Client {
 		API:      strings.TrimRight(envOr("CAIRO_GITHUB_API", "https://api.github.com"), "/"),
 		Download: strings.TrimRight(envOr("CAIRO_GITHUB_URL", "https://github.com"), "/"),
 		Token:    os.Getenv("GITHUB_TOKEN"),
-		HTTP:     &http.Client{Timeout: 0}, // each call has its context's deadline
+		HTTP:     &http.Client{Timeout: 0}, // each call has a deadline: CallTimeout, or a download's Timeout
 	}
 }
 
@@ -135,6 +135,8 @@ func Newer(a, b string) bool { return semver.Compare(a, b) > 0 }
 
 // Sums reads the SHA256SUMS of a release: asset name => hex digest.
 func (c *Client) Sums(ctx context.Context, repo, tag string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
 	body, err := c.open(ctx, c.assetURL(repo, tag, Sums), false)
 	if err != nil {
 		return nil, err
@@ -200,6 +202,8 @@ func (c *Client) assetURL(repo, tag, asset string) string {
 }
 
 func (c *Client) getJSON(ctx context.Context, url string, v any) error {
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
 	body, err := c.open(ctx, url, true)
 	if err != nil {
 		return err
@@ -244,6 +248,8 @@ var ErrNotFound = errors.New("not found")
 
 // Small reads an asset of a release that is at most max bytes.
 func (c *Client) Small(ctx context.Context, repo, tag, asset string, max int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
 	body, err := c.open(ctx, c.assetURL(repo, tag, asset), false)
 	if err != nil {
 		return nil, err
@@ -263,3 +269,8 @@ func (c *Client) Get(ctx context.Context, path string, v any) error {
 
 // Timeout is the time a download may take.
 const Timeout = 10 * time.Minute
+
+// CallTimeout is the time a call to GitHub's API or a registry may take,
+// and the read of a small file of a release (SHA256SUMS, the attestation):
+// a peer that stalls ends the command with an error, not a wait.
+var CallTimeout = time.Minute

@@ -73,6 +73,8 @@ func registryOf(image string) (base, tokenURL, name, tag string, err error) {
 }
 
 func (c *Client) registryGet(ctx context.Context, method, url string, header map[string]string, read func(*http.Response) error) error {
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return err

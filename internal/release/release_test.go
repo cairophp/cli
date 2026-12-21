@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestResolve(t *testing.T) {
@@ -92,5 +93,33 @@ func TestFetchKeepsOnlyTheFileItsSumNames(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(dst); string(got) != string(body) {
 		t.Fatalf("fetched %q", got)
+	}
+}
+
+// A call to GitHub's API or a registry that stalls ends with an error
+// after CallTimeout, not a wait.
+func TestAStalledCallEnds(t *testing.T) {
+	old := CallTimeout
+	CallTimeout = 200 * time.Millisecond
+	defer func() { CallTimeout = old }()
+	stall := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-stall }))
+	defer srv.Close()
+	defer close(stall)
+	c := &Client{API: srv.URL, Download: srv.URL, HTTP: srv.Client()}
+	ctx := context.Background()
+	for name, call := range map[string]func() error{
+		"the releases": func() error { _, err := c.Releases(ctx, Runtime); return err },
+		"SHA256SUMS":   func() error { _, err := c.Sums(ctx, Runtime, "v0.19.0"); return err },
+		"a small file": func() error { _, err := c.Small(ctx, Runtime, "v0.19.0", "x", 10); return err },
+		"the API":      func() error { var v any; return c.Get(ctx, "repos/x", &v) },
+		"a registry": func() error {
+			return c.registryGet(ctx, http.MethodGet, srv.URL+"/v2/", nil, func(*http.Response) error { return nil })
+		},
+	} {
+		start := time.Now()
+		if err := call(); err == nil || time.Since(start) > 5*time.Second {
+			t.Errorf("%s: %v after %v", name, err, time.Since(start))
+		}
 	}
 }
