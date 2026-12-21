@@ -122,6 +122,9 @@
 - A runtime or skills archive that was taken without its attestation is
   checked again at its next use, and the skills archive has its path only
   once it was checked.
+- A release is made from a tag on a commit of `main` whose name is a
+  version: the release workflow starts only from a tag push and checks both
+  before it builds.
 
 ## [0.1.1] - 2026-12-17
 

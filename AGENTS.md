@@ -67,6 +67,10 @@ go build -o cairo ./cmd/cairo
 
 ## Releasing
 
-Add the release's section to `CHANGELOG.md`, merge it to `main`, then run
-the `release` workflow on `main` with the version (`v0.1.0`), which tags it
-and publishes the binaries and `SHA256SUMS`.
+Add the release's section to `CHANGELOG.md`, merge it to `main`, then push
+the tag on that commit of `main` (`git tag v0.1.0 && git push origin
+v0.1.0`). Only the repository's admins can: the ruleset "release tags"
+keeps every other push from creating, moving or deleting a `v*` tag. The
+tag push is the only way the `release` workflow starts; it stops unless the
+tag is a version on a commit of `main`, then publishes the binaries,
+`SHA256SUMS` and their attestation.
