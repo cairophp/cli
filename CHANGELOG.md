@@ -58,6 +58,8 @@
   `build.go` is a folder below the app's (`.` is refused). The extensions of
   `cairo.lock` stay pinned through `cairo upgrade` and a change of PHP,
   with a word when they were pinned for another PHP.
+- The Go modules that the CLI is built with are their newest releases
+  (`golang.org/x/crypto` 0.62 among them).
 
 ### Fixed
 
