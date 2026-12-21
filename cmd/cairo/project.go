@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/cairophp/cairo/config"
+	"github.com/cairophp/cli/internal/attest"
 	"github.com/cairophp/cli/internal/lock"
 	"github.com/cairophp/cli/internal/release"
 )
@@ -144,7 +145,35 @@ func (p *project) readLock() (*lock.Lock, error) {
 	if err != nil {
 		return nil, err
 	}
-	return lock.Decode(p.lockPath(), data)
+	l, err := lock.Decode(p.lockPath(), data)
+	if err != nil {
+		return nil, err
+	}
+	return l, pinImages(l)
+}
+
+// pinImages names the images of a release from before attestations by the
+// digests they were published with, where the lock names them by their tag
+// alone: that is what runs, with no registry asked. A digest that the lock
+// names is left for the check to compare.
+func pinImages(l *lock.Lock) error {
+	if !strings.Contains(l.Image, "@") {
+		image, err := attest.PinnedImage(release.Runtime, l.Cairo, l.Image)
+		if err != nil {
+			return err
+		}
+		l.Image = image
+	}
+	for _, kind := range lock.ImageKinds {
+		tagged := l.Tagged(kind)
+		if image, err := attest.PinnedImage(release.Runtime, l.Cairo, tagged); err == nil && image != tagged && l.Images[kind] == "" {
+			if l.Images == nil {
+				l.Images = map[string]string{}
+			}
+			l.Images[kind] = image
+		}
+	}
+	return nil
 }
 
 func (p *project) yml() string      { return p.file.Path }
@@ -185,6 +214,9 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 	if err != nil {
 		return nil, err
 	}
+	if release.Newer(lock.Oldest, tag) {
+		return nil, lock.TooOld(tag)
+	}
 	sums, err := c.gh.Sums(ctx, release.Runtime, tag)
 	if err != nil {
 		return nil, err
@@ -198,10 +230,18 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 	if err != nil {
 		return nil, err
 	}
+	// A release from before attestations: its images by their pins.
+	if pinned, _ := attest.PinnedImage(release.Runtime, tag, l.Image); pinned != l.Image {
+		return l, pinImages(l)
+	}
 	// The image runs the app where the runtime cannot (macOS, Windows): by
-	// its digest, the same bytes on every machine, as the binaries are.
+	// its digest, the same bytes on every machine, as the binaries are, and
+	// the one its attestation names. Only 0.18.0's may be locked by its tag.
+	attested := release.Newer(tag, lock.Oldest)
 	if digest, err := c.gh.ImageDigest(ctx, l.Image); err == nil {
 		l.Image += "@" + digest
+	} else if attested {
+		return nil, fmt.Errorf("the digest of %s could not be read (%v): run the command again where the registry answers", l.Image, err)
 	} else {
 		fmt.Fprintf(c.errw, "The image is locked by its tag: its digest could not be read (%v)\n", err)
 	}
@@ -214,7 +254,11 @@ func (c *cli) resolve(ctx context.Context, spec, php string) (*lock.Lock, error)
 				l.Images = map[string]string{}
 			}
 			l.Images[kind] = image + "@" + digest
-		} else if !errors.Is(err, release.ErrNoSuchImage) {
+		} else if errors.Is(err, release.ErrNoSuchImage) {
+			continue
+		} else if attested {
+			return nil, fmt.Errorf("the digest of %s could not be read (%v): run the command again where the registry answers", image, err)
+		} else {
 			fmt.Fprintf(c.errw, "%s is locked by its tag: its digest could not be read (%v)\n", image, err)
 		}
 	}

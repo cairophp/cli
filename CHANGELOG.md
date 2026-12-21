@@ -107,6 +107,29 @@
 
 ### Security
 
+- A release from before attestations is taken only as it was published:
+  Cairo 0.18.0 with the `SHA256SUMS` it was published with and its images
+  by the digests they were published with, the CLI 0.1.0 and 0.1.1 (and
+  `install.sh`) with their `SHA256SUMS`, whatever
+  `CAIRO_REQUIRE_ATTESTATION` says. Every other release needs its
+  attestation. Cairo older than 0.18.0 cannot read `cairo.yml`, and the
+  CLI turns it away.
+- An attestation vouches for a file or an image only under its own name,
+  and only when its workflow ran at the release's tag.
+- A lock of 0.18.0 that names its images by their tag alone runs them by
+  the digests they were published with, with no registry asked; the lock
+  file stays as it is until a command writes it (`cairo upgrade`,
+  `cairo ext add`).
+- A lock of a release after 0.18.0 names its images by their digest, and
+  each image of a release is checked the first time the machine runs it
+  (`cairo serve`, `cairo php` and the rest in Docker, and the builder of
+  `cairo build`); the first use needs GitHub and Sigstore once.
+- A runtime or skills archive that was taken without its attestation is
+  checked again at its next use, and the skills archive has its path only
+  once it was checked.
+- A release is made from a tag on a commit of `main` whose name is a
+  version: the release workflow starts only from a tag push and checks both
+  before it builds.
 - The walk up to `cairo.yml` stops at a folder that others may write and
   that is not the user's own (`/tmp`, a shared `/srv`), as well as at
   another user's. `cairo.yml` and `cairo.lock` are read only as a file that

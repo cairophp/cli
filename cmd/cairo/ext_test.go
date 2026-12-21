@@ -124,7 +124,7 @@ func TestExtensions(t *testing.T) {
 	e.sources()
 	docker := e.fakeDocker()
 	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	e.must(app, "init", "--cairo", "0.20", "--php", "8.4", "--no-composer")
 	write(t, app, "ext/hello/config.m4", "PHP_ARG_ENABLE([hello], [hello])\nPHP_NEW_EXTENSION(hello, hello.c, $ext_shared)\n")
 	write(t, app, "ext/hello/hello.c", "/* hello */\n")
 	write(t, app, "ext/hello/.env", "SECRET=1\n")
@@ -149,7 +149,7 @@ func TestExtensions(t *testing.T) {
 	e.fails(app, "run cairo build", "serve")
 	contains(t, "build", e.must(app, "build"), "Built .cairo/bin/cairo-runtime")
 	contains(t, "the build's Dockerfile", read(t, filepath.Join(docker, "Dockerfile")),
-		"FROM ghcr.io/cairophp/cairo-builder:0.19.0-php8.4@"+fakeDigest+" AS runtime\n"+
+		"FROM ghcr.io/cairophp/cairo-builder:0.20.0-php8.4@"+fakeDigest+" AS runtime\n"+
 			`COPY ["cairo.lock","/app/cairo.lock"]`+"\n"+`COPY ["ext/hello","/app/ext/hello"]`+"\nUSER builder\n"+
 			`RUN ["cairo-build","fetch","--extensions","/app/cairo.lock"]`+"\n"+
 			`RUN --network=none ["cairo-build","--extensions","/app/cairo.lock","-o","/work/out/cairo"]`+"\n",
@@ -184,7 +184,7 @@ func TestExtensions(t *testing.T) {
 	// The Debian image builds the same pins.
 	contains(t, "build --debian", e.must(app, "build", "--debian"), "Built cairo-app-")
 	contains(t, "the Debian Dockerfile", read(t, filepath.Join(docker, "Dockerfile")),
-		"FROM ghcr.io/cairophp/cairo:0.19.0-php8.4-trixie@"+fakeDigest+" AS debian-libs\n", "libicu-dev",
+		"FROM ghcr.io/cairophp/cairo:0.20.0-php8.4-trixie@"+fakeDigest+" AS debian-libs\n", "libicu-dev",
 		`RUN ["cairo-ext","sources","-lock","/ext/cairo.lock","-into","/usr/src/php/ext"]`,
 		`RUN --network=none ["docker-php-ext-configure","redis","--enable-redis-zstd"]`,
 		`"docker-php-ext-install","intl","gd","apcu","redis","hello"]`)
@@ -193,7 +193,7 @@ func TestExtensions(t *testing.T) {
 	// The image of the app.
 	contains(t, "docker", e.must(app, "docker"), "Wrote Dockerfile")
 	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "AS runtime\n", `COPY ["ext/hello","/app/ext/hello"]`,
-		"FROM ghcr.io/cairophp/cairo:0.19.0-php8.4@"+fakeDigest+"\nCOPY --from=runtime /work/out/cairo /usr/local/bin/cairo\n")
+		"FROM ghcr.io/cairophp/cairo:0.20.0-php8.4@"+fakeDigest+"\nCOPY --from=runtime /work/out/cairo /usr/local/bin/cairo\n")
 	e.must(app, "docker", "--force", "--scratch")
 	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM scratch\nCOPY --from=rootfs /rootfs/ /\n", `ENTRYPOINT ["cairo"]`)
 	e.must(app, "docker", "--force", "--debian")
@@ -211,7 +211,7 @@ func TestExtensions(t *testing.T) {
 	if strings.Contains(read(t, yml), "build:") || strings.Contains(read(t, filepath.Join(app, "cairo.lock")), "extensions") {
 		t.Error("build: or its pins stayed")
 	}
-	contains(t, "serve", e.must(app, "serve"), "runtime v0.19.0: serve")
+	contains(t, "serve", e.must(app, "serve"), "runtime v0.20.0: serve")
 }
 
 // The builder of an older release builds no extension, and runs as it
@@ -222,9 +222,9 @@ func TestOlderBuilder(t *testing.T) {
 	docker := e.fakeDocker()
 	e.gh.labelled("cairophp/cairo-builder", nil)
 	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	e.must(app, "init", "--cairo", "0.20", "--php", "8.4", "--no-composer")
 	e.must(app, "ext", "add", "--pecl", "apcu")
-	e.fails(app, "the builder of Cairo 0.19.0 builds no PHP extension", "build")
+	e.fails(app, "the builder of Cairo 0.20.0 builds no PHP extension", "build")
 	e.must(app, "build", "--debian")
 	e.must(app, "ext", "remove", "apcu")
 
@@ -243,11 +243,11 @@ func TestPinsOutliveTheRelease(t *testing.T) {
 	e := newEnv(t)
 	e.sources()
 	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.18", "--php", "8.4", "--no-composer")
+	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
 	e.must(app, "ext", "add", "--pecl", "apcu")
 	lockFile := filepath.Join(app, "cairo.lock")
-	contains(t, "upgrade", e.must(app, "upgrade"), "Cairo 0.19.0, PHP 8.4")
-	contains(t, "cairo.lock", read(t, lockFile), `"cairo": "v0.19.0"`, `"pecl": "apcu-5.1.28"`)
+	contains(t, "upgrade", e.must(app, "upgrade"), "Cairo 0.20.0, PHP 8.4")
+	contains(t, "cairo.lock", read(t, lockFile), `"cairo": "v0.20.0"`, `"pecl": "apcu-5.1.28"`)
 	yml := filepath.Join(app, "cairo.yml")
 	os.WriteFile(yml, []byte(strings.Replace(read(t, yml), `php: "8.4"`, `php: "8.5"`, 1)), 0o644)
 	contains(t, "install", e.must(app, "install"), "pinned for PHP 8.4: cairo ext update pins them for PHP 8.5")
@@ -260,7 +260,7 @@ func TestPinsOutliveTheRelease(t *testing.T) {
 func TestExtRemoveWithoutALock(t *testing.T) {
 	e := newEnv(t)
 	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	e.must(app, "init", "--cairo", "0.20", "--php", "8.4", "--no-composer")
 	lockFile := filepath.Join(app, "cairo.lock")
 	os.Remove(lockFile)
 	yml := filepath.Join(app, "cairo.yml")
@@ -287,7 +287,7 @@ func TestAdvisoriesOfThePins(t *testing.T) {
 		{"advisoryId":"PKSA-2","title":"in a form of its own","affectedVersions":"six point something","link":"https://example.test/2"},
 		{"advisoryId":"PKSA-3","title":"of older versions","affectedVersions":"<5.0","link":"https://example.test/3"}]}}`))
 	app := t.TempDir()
-	e.must(app, "init", "--cairo", "0.19", "--php", "8.4", "--no-composer")
+	e.must(app, "init", "--cairo", "0.20", "--php", "8.4", "--no-composer")
 	for _, args := range [][]string{{"ext", "add", "--pie", "phpredis/phpredis"}, {"ext", "update", "redis"}} {
 		out := e.must(app, args...)
 		contains(t, strings.Join(args, " "), out,

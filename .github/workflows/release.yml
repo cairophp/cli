@@ -1,20 +1,15 @@
 name: release
-# Run it from the Actions page ("Run workflow" on main, with the version)
-# or push a tag such as v0.1.0: it publishes a GitHub release with the CLI
+# Push a tag such as v0.1.0 on a commit of main: it publishes a GitHub release with the CLI
 # for Linux, macOS and Windows on amd64 and arm64 (cairo-linux-amd64,
 # cairo-windows-amd64.exe), their SHA256SUMS and their attestation
 # (attestation.sigstore.json: built by this workflow, signed by GitHub
 # through Sigstore), which install.sh and cairo upgrade --cli check, and the
-# tag's section of CHANGELOG.md as its notes.
+# tag's section of CHANGELOG.md as its notes. A tag push is the only way it
+# starts: the "release tags" ruleset lets only the repository's admins
+# create, move or delete a v* tag.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Version to release from the head of main, such as v0.1.0
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -22,24 +17,27 @@ permissions:
   attestations: write
 
 env:
-  TAG: ${{ inputs.version || github.ref_name }}
+  TAG: ${{ github.ref_name }}
 
 jobs:
   release:
     runs-on: ubuntu-24.04
     steps:
       - name: Check the version
-        if: github.event_name == 'workflow_dispatch'
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "Run it on main, not $GITHUB_REF" >&2
-            exit 1
-          fi
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "Not a version: $TAG (want v1.2.3 or v1.2.3-rc.1)" >&2
             exit 1
           fi
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # main too, for the next step
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "$TAG names $GITHUB_SHA, which is not on main: a release is made from main" >&2
+            exit 1
+          fi
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -80,7 +78,4 @@ jobs:
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          # A tag push names an existing tag; a run by hand makes it here.
-          target="--verify-tag"
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then target="--target $GITHUB_SHA"; fi
-          gh release create "$TAG" --title "cairo CLI $TAG" --notes-file notes.md $target $prerelease dist/*
+          gh release create "$TAG" --verify-tag --title "cairo CLI $TAG" --notes-file notes.md $prerelease dist/*
