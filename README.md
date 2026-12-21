@@ -73,11 +73,11 @@ checked against the lock before it runs.
 Every runtime the CLI installs, and the CLI itself on `cairo upgrade --cli`,
 is also checked against its release's attestation: signed through Sigstore
 by GitHub, it says the file was built by the repository's release workflow
-(`release.yml` on the tag, or on main for a release run by hand) at the
+(`release.yml`, run by the push of the release's tag) at the
 commit that the release's tag names. The attestation is the release's
 `attestation.sigstore.json`, or GitHub's attestations API, and it must name
 the file it is for. In Docker the image of the lock is checked the same
-way, by its digest (`image.yml`), the first time the machine runs it, and
+way, by its digest (`image.yml` at the release's tag), the first time the machine runs it, and
 `cairo build` checks the builder it starts from. A file that an
 attestation does not vouch for is refused. Releases from before
 attestations have none: Cairo 0.18.0 is taken only with the `SHA256SUMS`

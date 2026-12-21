@@ -114,7 +114,10 @@
   `CAIRO_REQUIRE_ATTESTATION` says. Every other release needs its
   attestation. Cairo older than 0.18.0 cannot read `cairo.yml`, and the
   CLI turns it away.
-- An attestation vouches for a file or an image only under its own name.
+- An attestation vouches for a file or an image only under its own name,
+  and only when its workflow ran at the release's tag.
+- A lock of 0.18.0 that names its images by their tag alone runs them by
+  the digests they were published with.
 - A lock of a release after 0.18.0 names its images by their digest, and
   each image of a release is checked the first time the machine runs it
   (`cairo serve`, `cairo php` and the rest in Docker, and the builder of

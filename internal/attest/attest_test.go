@@ -24,6 +24,9 @@ const recordedSHA512 = "46d4e2f74c4877316640000a6fdf8a8b59f1e0847667973e9859f774
 // The commit that its workflow ran at, as its certificate has it.
 const recordedCommit = "f0b49a04e5a62250e0f60fb128004a73110fe311"
 
+// The ref its workflow ran at, as its certificate has it.
+const recordedRef = "refs/heads/main"
+
 // The name of the file it is for, as its statement has it.
 const recordedName = "pkg:npm/sigstore@2.0.0"
 
@@ -43,7 +46,7 @@ func recorded(t *testing.T) (root.TrustedMaterial, []byte) {
 func TestAGoodBundlePasses(t *testing.T) {
 	material, b := recorded(t)
 	digest, _ := hex.DecodeString(recordedSHA512)
-	if err := Verify(material, b, Identity("sigstore/sigstore-js", "v2.0.0", ReleaseWorkflow, recordedCommit), recordedName, "sha512", digest); err != nil {
+	if err := Verify(material, b, identity("sigstore/sigstore-js", ReleaseWorkflow, recordedRef, recordedCommit), recordedName, "sha512", digest); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -52,8 +55,23 @@ func TestABundleForAnotherFileIsRefused(t *testing.T) {
 	material, b := recorded(t)
 	digest, _ := hex.DecodeString(recordedSHA512)
 	digest[0] ^= 1
-	if err := Verify(material, b, Identity("sigstore/sigstore-js", "v2.0.0", ReleaseWorkflow, recordedCommit), recordedName, "sha512", digest); err == nil {
+	if err := Verify(material, b, identity("sigstore/sigstore-js", ReleaseWorkflow, recordedRef, recordedCommit), recordedName, "sha512", digest); err == nil {
 		t.Fatal("a bundle of another file vouched for this one")
+	}
+}
+
+// A release's file is its workflow's at the tag: the same workflow run on
+// main, at the tag's commit, does not vouch for it.
+func TestARunOnMainIsRefused(t *testing.T) {
+	material, b := recorded(t)
+	digest, _ := hex.DecodeString(recordedSHA512)
+	for _, workflow := range []string{ReleaseWorkflow, ImageWorkflow} {
+		if err := Verify(material, b, Identity("sigstore/sigstore-js", "v2.0.0", workflow, recordedCommit), recordedName, "sha512", digest); err == nil {
+			t.Errorf("%s run on main vouched for the release v2.0.0", workflow)
+		}
+	}
+	if err := Verify(material, b, identity("sigstore/sigstore-js", ReleaseWorkflow, "refs/tags/v2.0.0", recordedCommit), recordedName, "sha512", digest); err == nil {
+		t.Error("a run on main passed for one at the tag")
 	}
 }
 
@@ -63,7 +81,7 @@ func TestABundleForAnotherNameIsRefused(t *testing.T) {
 	material, b := recorded(t)
 	digest, _ := hex.DecodeString(recordedSHA512)
 	for _, name := range []string{"pkg:npm/sigstore@1.9.0", "cairo-php8.3-linux-amd64", ""} {
-		if err := Verify(material, b, Identity("sigstore/sigstore-js", "v2.0.0", ReleaseWorkflow, recordedCommit), name, "sha512", digest); err == nil {
+		if err := Verify(material, b, identity("sigstore/sigstore-js", ReleaseWorkflow, recordedRef, recordedCommit), name, "sha512", digest); err == nil {
 			t.Errorf("the attestation of %s vouched for %q", recordedName, name)
 		}
 	}
@@ -77,12 +95,12 @@ func TestAnotherWorkflowIsRefused(t *testing.T) {
 		{"sigstore/sigstore-js", ImageWorkflow},    // another workflow of it
 		{"sigstore/sigstore-js.", ReleaseWorkflow}, // a name that is no pattern
 	} {
-		if err := Verify(material, b, Identity(id.repo, "v2.0.0", id.workflow, recordedCommit), recordedName, "sha512", digest); err == nil {
+		if err := Verify(material, b, identity(id.repo, id.workflow, recordedRef, recordedCommit), recordedName, "sha512", digest); err == nil {
 			t.Errorf("%s %s vouched for sigstore-js's release.yml", id.repo, id.workflow)
 		}
 	}
 	// A bundle that is none.
-	if err := Verify(material, []byte(`{"mediaType":"x"}`), Identity("sigstore/sigstore-js", "v2.0.0", ReleaseWorkflow, recordedCommit), recordedName, "sha512", digest); err == nil {
+	if err := Verify(material, []byte(`{"mediaType":"x"}`), identity("sigstore/sigstore-js", ReleaseWorkflow, recordedRef, recordedCommit), recordedName, "sha512", digest); err == nil {
 		t.Error("no bundle vouched")
 	}
 }
@@ -93,7 +111,7 @@ func TestABundleOfAnotherCommitIsRefused(t *testing.T) {
 	material, b := recorded(t)
 	digest, _ := hex.DecodeString(recordedSHA512)
 	for _, commit := range []string{strings.Repeat("0", 40), recordedCommit[:39] + "0", ""} {
-		if err := Verify(material, b, Identity("sigstore/sigstore-js", "v2.0.0", ReleaseWorkflow, commit), recordedName, "sha512", digest); err == nil {
+		if err := Verify(material, b, identity("sigstore/sigstore-js", ReleaseWorkflow, recordedRef, commit), recordedName, "sha512", digest); err == nil {
 			t.Errorf("the attestation of commit %s vouched at commit %q", recordedCommit, commit)
 		}
 	}
@@ -356,15 +374,24 @@ func TestTheCommitOfATag(t *testing.T) {
 	}
 }
 
-// An image that the lock names by its tag has no digest to check: taken
-// with a word for 0.18.0, from before attestations, and refused after.
-func TestAnImageByItsTagIsNotChecked(t *testing.T) {
-	k, warn, _ := checker(t, http.NotFound)
-	if vouched, err := k.Image(context.Background(), release.Runtime, "v0.18.0", "ghcr.io/cairophp/cairo:0.18.0-php8.4"); err != nil || vouched {
-		t.Fatal(vouched, err)
+// An image that a lock names by its tag alone: one of 0.18.0 by the digest
+// it was published with (PinnedImage), one of 0.18.0 that has no pin
+// refused, and one of a later release refused: it has no digest to check.
+func TestAnImageByItsTag(t *testing.T) {
+	k, _, _ := checker(t, http.NotFound)
+	if vouched, err := k.Image(context.Background(), release.Runtime, "v0.18.0", "ghcr.io/cairophp/cairo:0.18.0-php8.4"); err != nil || !vouched {
+		t.Errorf("0.18.0's own: %v, %v", vouched, err)
 	}
-	if !strings.Contains(warn.String(), "names it by its tag") {
-		t.Errorf("warning: %q", warn)
+	if got, err := PinnedImage(release.Runtime, "v0.18.0", "ghcr.io/cairophp/cairo:0.18.0-php8.4"); err != nil || got != "ghcr.io/cairophp/cairo:0.18.0-php8.4@"+beforeImages["ghcr.io/cairophp/cairo:0.18.0-php8.4"] {
+		t.Errorf("PinnedImage: %q, %v", got, err)
+	}
+	for _, image := range []string{"ghcr.io/cairophp/cairo:0.18.0-php8.2", "ghcr.io/cairophp/cairo:0.18.0-php8.2@sha256:" + strings.Repeat("ab", 32)} {
+		if vouched, err := k.Image(context.Background(), release.Runtime, "v0.18.0", image); err == nil || vouched || !strings.Contains(err.Error(), "is no image that cairophp/cairo v0.18.0 was published with") {
+			t.Errorf("%s: %v, %v", image, vouched, err)
+		}
+	}
+	if got, err := PinnedImage(release.Runtime, "v0.19.0", "ghcr.io/cairophp/cairo:0.19.0-php8.4"); err != nil || got != "ghcr.io/cairophp/cairo:0.19.0-php8.4" {
+		t.Errorf("PinnedImage of a release with no pins: %q, %v", got, err)
 	}
 	_, err := k.Image(context.Background(), release.Runtime, "v0.19.0", "ghcr.io/cairophp/cairo:0.19.0-php8.4")
 	if err == nil || !strings.Contains(err.Error(), "names it by its tag") {

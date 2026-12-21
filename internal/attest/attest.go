@@ -152,19 +152,36 @@ func (k *Checker) pinned(ctx context.Context, what, repo, tag, asset, pin string
 // whether it is vouched for: by its release's attestation, or, for a
 // release from before attestations, by the digest it was published with.
 func (k *Checker) Image(ctx context.Context, repo, tag, image string) (bool, error) {
-	tagged, digest, ok := strings.Cut(image, "@")
-	if pin, old := beforeImages[tagged]; old && ok && k.Mode != Always {
-		if digest != pin {
-			return false, fmt.Errorf("%s is not the image %s was published with (%s): not used", image, tagged, pin)
+	if _, old := before[repo][tag]; old && k.Mode != Always {
+		pinned, err := PinnedImage(repo, tag, image)
+		if err == nil && pinned != image && strings.Contains(image, "@") {
+			err = fmt.Errorf("%s is not the image %s %s was published with (%s): not used", image, repo, tag, pinned)
 		}
-		return true, nil
+		return err == nil, err
 	}
+	_, digest, ok := strings.Cut(image, "@")
 	sum, err := hex.DecodeString(strings.TrimPrefix(digest, "sha256:"))
 	if !ok || !strings.HasPrefix(digest, "sha256:") || err != nil || len(sum) != sha256.Size {
 		return false, k.outcome(image, repo, tag, fmt.Errorf("%w (cairo.lock names it by its tag, with no digest: remove the lock and run the command again where the registry answers)", errUnchecked))
 	}
 	err = k.check(ctx, repo, tag, ImageWorkflow, Repository(image), sum, false)
 	return err == nil, k.outcome(image, repo, tag, err)
+}
+
+// PinnedImage is image of repo's release tag as the CLI runs it: an image
+// of a release from before attestations by the digest it was published
+// with, which a lock that names it by its tag alone does not say. Such a
+// release's image that has no pin is refused; any other image is image.
+func PinnedImage(repo, tag, image string) (string, error) {
+	if _, old := before[repo][tag]; !old {
+		return image, nil
+	}
+	tagged, _, _ := strings.Cut(image, "@")
+	pin, ok := beforeImages[tagged]
+	if !ok {
+		return "", fmt.Errorf("%s is no image that %s %s was published with: not used", tagged, repo, tag)
+	}
+	return tagged + "@" + pin, nil
 }
 
 // Repository is the name of image without its tag or digest, the name its
@@ -304,13 +321,18 @@ func (k *Checker) roots(ctx context.Context) (root.TrustedMaterial, error) {
 }
 
 // Identity is the certificate of repo's workflow for the release tag: run
-// by the tag's push, or by hand on main (where a release can be made from),
-// at commit, which is the one the tag names. The workflow on main vouched
-// for every release it made, so without the commit an older release's file
-// and attestation passed for a newer one's.
+// by the tag's push (release.yml), or called by that run or run by hand
+// from the tag (image.yml), at commit, which is the one the tag names.
+// Without the commit, an older release's file and attestation would pass
+// for a newer one's.
 func Identity(repo, tag, workflow, commit string) verify.CertificateIdentity {
+	return identity(repo, workflow, "refs/tags/"+tag, commit)
+}
+
+// identity is the certificate of repo's workflow run at ref and commit.
+func identity(repo, workflow, ref, commit string) verify.CertificateIdentity {
 	pattern := "^https://github\\.com/" + regexp.QuoteMeta(repo) + "/\\.github/workflows/" + regexp.QuoteMeta(workflow) +
-		"@refs/(tags/" + regexp.QuoteMeta(tag) + "|heads/main)$"
+		"@" + regexp.QuoteMeta(ref) + "$"
 	san, err := verify.NewSANMatcher("", pattern)
 	if err != nil {
 		panic(err) // the pattern is ours
