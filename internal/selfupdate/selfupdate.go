@@ -58,7 +58,7 @@ func Upgrade(ctx context.Context, c *release.Client, k *attest.Checker, exe, cur
 	if err := c.Fetch(ctx, release.CLI, tag, asset, sum, next, maxBinary); err != nil {
 		return "", err
 	}
-	if err := k.File(ctx, release.CLI, tag, asset, next); err != nil {
+	if _, err := k.File(ctx, release.CLI, tag, asset, next); err != nil {
 		os.Remove(next)
 		return "", err
 	}

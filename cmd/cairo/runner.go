@@ -54,6 +54,7 @@ func (c *cli) runnerFor(ctx context.Context, p *project) (*runner, error) {
 	r.binary = p.statePath(builtBin)
 	if !store.Native() {
 		r.image = l.Image
+		return r, store.ImageOnce(ctx, c.attest, l.Cairo, l.Image)
 	}
 	return r, nil
 }
@@ -65,7 +66,7 @@ func (c *cli) releaseRunner(ctx context.Context, p *project, l *lock.Lock) (*run
 	r := &runner{p: p, l: l}
 	if !store.Native() {
 		r.image = l.Image
-		return r, nil
+		return r, store.ImageOnce(ctx, c.attest, l.Cairo, l.Image)
 	}
 	var err error
 	r.binary, err = store.Ensure(ctx, c.gh, c.attest, l, c.errw)

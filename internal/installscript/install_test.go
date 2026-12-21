@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -63,6 +64,7 @@ type machine struct {
 	root, bin string // the releases, and where the CLI is installed
 	path      string // the tools the script finds
 	asset     string
+	script    string // install.sh, or a copy of it with the pins of pin
 }
 
 // newMachine is a machine with the shell tools install.sh uses, the curl
@@ -137,11 +139,39 @@ func (m *machine) release(tag string, attested bool) {
 	}
 }
 
+// pin is install.sh with the SHA-256 of the SHA256SUMS of the machine's
+// release tag for the pin of tag, a release from before attestations: the
+// test's releases are not the ones published.
+func (m *machine) pin(tag string) {
+	m.t.Helper()
+	script, err := os.ReadFile("../../install.sh")
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	sums, err := os.ReadFile(filepath.Join(m.root, tag, "SHA256SUMS"))
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	sum := sha256.Sum256(sums)
+	line := regexp.MustCompile(`(?m)^(  ` + regexp.QuoteMeta(tag) + `\) pinned=)[0-9a-f]{64}`)
+	if !line.Match(script) {
+		m.t.Fatalf("install.sh has no pin of %s", tag)
+	}
+	m.script = filepath.Join(m.t.TempDir(), "install.sh")
+	if err := os.WriteFile(m.script, line.ReplaceAll(script, []byte("${1}"+hex.EncodeToString(sum[:]))), 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
 // install runs install.sh and returns what it said and whether it ended
 // well.
 func (m *machine) install(env ...string) (string, bool) {
 	m.t.Helper()
-	cmd := exec.Command(filepath.Join(m.path, "sh"), "../../install.sh")
+	script := "../../install.sh"
+	if m.script != "" {
+		script = m.script
+	}
+	cmd := exec.Command(filepath.Join(m.path, "sh"), script)
 	cmd.Env = append([]string{"PATH=" + m.path, "HOME=" + m.t.TempDir(), "CAIRO_BIN=" + m.bin, "FAKE_ROOT=" + m.root, "FAKE_COMMIT=" + commit}, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err == nil
@@ -160,12 +190,16 @@ func TestAReleaseAndItsAttestation(t *testing.T) {
 	for name, c := range map[string]struct {
 		tag           string
 		attested, gh  bool
+		pinned        bool // install.sh pins the test's SHA256SUMS
 		env           []string
 		installed     bool
 		says, saysNot string
 	}{
-		"from before attestations":                 {tag: "v0.1.1", installed: true, says: "warning: " + "ASSET has no attestation: checked by SHA256SUMS alone"},
-		"from before attestations, required":       {tag: "v0.1.1", env: []string{"CAIRO_REQUIRE_ATTESTATION=1"}, says: "CAIRO_REQUIRE_ATTESTATION=1 refuses it"},
+		"from before attestations":                 {tag: "v0.1.1", pinned: true, installed: true, says: "warning: " + "ASSET is from before attestations: checked by SHA256SUMS alone"},
+		"from before attestations, required":       {tag: "v0.1.1", pinned: true, env: []string{"CAIRO_REQUIRE_ATTESTATION=1"}, says: "CAIRO_REQUIRE_ATTESTATION=1 refuses it"},
+		"with another SHA256SUMS":                  {tag: "v0.1.1", says: "SHA256SUMS of v0.1.1 is not the one it was released with: not installed"},
+		"with another SHA256SUMS, taken":           {tag: "v0.1.1", env: []string{"CAIRO_REQUIRE_ATTESTATION=0"}, says: "SHA256SUMS of v0.1.1 is not the one it was released with: not installed"},
+		"an old number, made later":                {tag: "v0.1.2", gh: true, env: []string{"FAKE_SIGNED_IN=1"}, says: "has no attestation, and every release after 0.1.1 has one: not installed"},
 		"an attestation that is missing":           {tag: "v0.2.0", gh: true, env: []string{"FAKE_SIGNED_IN=1"}, says: "has no attestation, and every release after 0.1.1 has one: not installed"},
 		"an attestation that is missing, taken":    {tag: "v0.2.0", env: []string{"CAIRO_REQUIRE_ATTESTATION=0"}, installed: true, says: "warning: ASSET has no attestation"},
 		"no gh":                                    {tag: "v0.2.0", attested: true, installed: true, says: "could not be checked (install GitHub's CLI"},
@@ -178,6 +212,9 @@ func TestAReleaseAndItsAttestation(t *testing.T) {
 	} {
 		m := newMachine(t, c.gh)
 		m.release(c.tag, c.attested)
+		if c.pinned {
+			m.pin(c.tag)
+		}
 		out, ok := m.install(append(c.env, "CAIRO_CLI_VERSION="+c.tag)...)
 		want := ""
 		if c.installed {
@@ -201,6 +238,7 @@ func TestTheNewestRelease(t *testing.T) {
 	m := newMachine(t, false)
 	m.release("v0.1.0", false)
 	m.release("v0.1.1", false)
+	m.pin("v0.1.1")
 	if out, ok := m.install("FAKE_LATEST=v0.1.1"); !ok || m.installed() != "v0.1.1" {
 		t.Fatalf("installed %q:\n%s", m.installed(), out)
 	}

@@ -23,7 +23,6 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	"github.com/sigstore/sigstore-go/pkg/verify"
-	"golang.org/x/mod/semver"
 
 	"github.com/cairophp/cli/internal/release"
 )
@@ -37,6 +36,7 @@ const (
 
 	issuer    = "https://token.actions.githubusercontent.com"
 	maxBundle = 4 << 20
+	maxSums   = 1 << 20
 )
 
 // Workflows that build what is checked: a release's files, and its images.
@@ -69,11 +69,6 @@ const (
 	Never
 )
 
-// lastWithout is the newest release of each repository that was published
-// without attestations. Every release after it has them, so one that shows
-// none had it taken away, and that is refused as a wrong one is.
-var lastWithout = map[string]string{release.Runtime: "v0.18.0", release.CLI: "v0.1.1"}
-
 // Checker checks the attestations of what the CLI downloads.
 type Checker struct {
 	GitHub *release.Client
@@ -99,8 +94,9 @@ func New(gh *release.Client, w io.Writer, cache string) *Checker {
 }
 
 // requires says whether a file or image of repo's release tag is refused
-// when its attestation could not be checked. A repository or a tag that is
-// not known here is taken for a new one.
+// when its attestation could not be checked: every release but those
+// published before attestations (before) has one, so one that shows none
+// had it taken away, and that is refused as a wrong one is.
 func (k *Checker) requires(repo, tag string) bool {
 	switch k.Mode {
 	case Always:
@@ -108,33 +104,94 @@ func (k *Checker) requires(repo, tag string) bool {
 	case Never:
 		return false
 	}
-	last, known := lastWithout[repo]
-	return !known || !semver.IsValid(tag) || release.Newer(tag, last)
+	_, old := before[repo][tag]
+	return !old
 }
 
-// File checks the file at path, the asset of repo's release tag.
-func (k *Checker) File(ctx context.Context, repo, tag, asset, path string) error {
+// File checks the file at path, the asset of repo's release tag, and says
+// whether it is vouched for: by its release's attestation, or, for a
+// release from before attestations, by the SHA256SUMS it was published
+// with. A file taken with a warning is not.
+func (k *Checker) File(ctx context.Context, repo, tag, asset, path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	h := sha256.New()
 	_, err = io.Copy(h, f)
 	f.Close()
 	if err != nil {
-		return err
+		return false, err
 	}
-	return k.outcome(asset+" of "+repo+" "+tag, repo, tag, k.check(ctx, repo, tag, ReleaseWorkflow, h.Sum(nil), true))
+	what := asset + " of " + repo + " " + tag
+	if pin, old := before[repo][tag]; old && k.Mode != Always {
+		return k.pinned(ctx, what, repo, tag, asset, pin, h.Sum(nil))
+	}
+	err = k.check(ctx, repo, tag, ReleaseWorkflow, asset, h.Sum(nil), true)
+	return err == nil, k.outcome(what, repo, tag, err)
 }
 
-// Image checks image, named by its digest, of repo's release tag.
-func (k *Checker) Image(ctx context.Context, repo, tag, image string) error {
-	_, digest, ok := strings.Cut(image, "@sha256:")
-	sum, err := hex.DecodeString(digest)
-	if !ok || err != nil || len(sum) != sha256.Size {
-		return k.outcome(image, repo, tag, fmt.Errorf("%w (cairo.lock names it by its tag, with no digest: remove the lock and run the command again where the registry answers)", errUnchecked))
+// pinned checks a file of a release from before attestations: the release's
+// SHA256SUMS is the one it was published with (pin), and lists sum for the
+// asset.
+func (k *Checker) pinned(ctx context.Context, what, repo, tag, asset, pin string, sum []byte) (bool, error) {
+	b, err := k.GitHub.Small(ctx, repo, tag, release.Sums, maxSums)
+	if err != nil {
+		return false, k.outcome(what, repo, tag, fmt.Errorf("%w (its %s: %v)", errUnchecked, release.Sums, err))
 	}
-	return k.outcome(image, repo, tag, k.check(ctx, repo, tag, ImageWorkflow, sum, false))
+	if got := sha256.Sum256(b); hex.EncodeToString(got[:]) != pin {
+		return false, fmt.Errorf("%s: the %s of %s %s is not the one it was released with: not used", what, release.Sums, repo, tag)
+	}
+	if !strings.EqualFold(release.ParseSums(b)[asset], hex.EncodeToString(sum)) {
+		return false, fmt.Errorf("%s is not the file that the %s of %s %s lists: not used", what, release.Sums, repo, tag)
+	}
+	return true, nil
+}
+
+// Image checks image, named by its digest, of repo's release tag, and says
+// whether it is vouched for: by its release's attestation, or, for a
+// release from before attestations, by the digest it was published with.
+func (k *Checker) Image(ctx context.Context, repo, tag, image string) (bool, error) {
+	if _, old := before[repo][tag]; old && k.Mode != Always {
+		pinned, err := PinnedImage(repo, tag, image)
+		if err == nil && pinned != image && strings.Contains(image, "@") {
+			err = fmt.Errorf("%s is not the image %s %s was published with (%s): not used", image, repo, tag, pinned)
+		}
+		return err == nil, err
+	}
+	_, digest, ok := strings.Cut(image, "@")
+	sum, err := hex.DecodeString(strings.TrimPrefix(digest, "sha256:"))
+	if !ok || !strings.HasPrefix(digest, "sha256:") || err != nil || len(sum) != sha256.Size {
+		return false, k.outcome(image, repo, tag, fmt.Errorf("%w (cairo.lock names it by its tag, with no digest: remove the lock and run the command again where the registry answers)", errUnchecked))
+	}
+	err = k.check(ctx, repo, tag, ImageWorkflow, Repository(image), sum, false)
+	return err == nil, k.outcome(image, repo, tag, err)
+}
+
+// PinnedImage is image of repo's release tag as the CLI runs it: an image
+// of a release from before attestations by the digest it was published
+// with, which a lock that names it by its tag alone does not say. Such a
+// release's image that has no pin is refused; any other image is image.
+func PinnedImage(repo, tag, image string) (string, error) {
+	if _, old := before[repo][tag]; !old {
+		return image, nil
+	}
+	tagged, _, _ := strings.Cut(image, "@")
+	pin, ok := beforeImages[tagged]
+	if !ok {
+		return "", fmt.Errorf("%s is no image that %s %s was published with: not used", tagged, repo, tag)
+	}
+	return tagged + "@" + pin, nil
+}
+
+// Repository is the name of image without its tag or digest, the name its
+// attestation is made for: ghcr.io/cairophp/cairo.
+func Repository(image string) string {
+	name, _, _ := strings.Cut(image, "@")
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name = name[:i]
+	}
+	return name
 }
 
 // outcome is what the result of a check means for what, of repo's release
@@ -152,14 +209,14 @@ func (k *Checker) outcome(what, repo, tag string, err error) error {
 	case k.Mode == Always:
 		return fmt.Errorf("%s %v, and %s=1 refuses it", what, err, Require)
 	}
-	return fmt.Errorf("%s %v: not used. Every release after %s is attested; %s=0 takes it by its SHA-256 alone",
-		what, err, strings.TrimPrefix(lastWithout[repo], "v"), Require)
+	return fmt.Errorf("%s %v: not used. Every release after %s is attested, and its check needs GitHub and Sigstore once on this machine; %s=0 takes it by its SHA-256 alone",
+		what, err, newestBefore[repo], Require)
 }
 
 // check finds the attestations of digest, the release's bundle first and
 // then GitHub's attestations API, and verifies them: made by the workflow,
-// at the commit that the release's tag names.
-func (k *Checker) check(ctx context.Context, repo, tag, workflow string, digest []byte, asset bool) error {
+// at the commit that the release's tag names, for subject by its name.
+func (k *Checker) check(ctx context.Context, repo, tag, workflow, subject string, digest []byte, asset bool) error {
 	var bundles [][]byte
 	if asset {
 		b, err := k.GitHub.Small(ctx, repo, tag, Bundle, maxBundle)
@@ -188,7 +245,7 @@ func (k *Checker) check(ctx context.Context, repo, tag, workflow string, digest 
 		return fmt.Errorf("%w: Sigstore's roots (%v)", errUnchecked, err)
 	}
 	for _, b := range bundles {
-		if err = Verify(material, b, Identity(repo, tag, workflow, commit), "sha256", digest); err == nil {
+		if err = Verify(material, b, Identity(repo, tag, workflow, commit), subject, "sha256", digest); err == nil {
 			return nil
 		}
 	}
@@ -266,13 +323,18 @@ func (k *Checker) roots(ctx context.Context) (root.TrustedMaterial, error) {
 }
 
 // Identity is the certificate of repo's workflow for the release tag: run
-// by the tag's push, or by hand on main (where a release can be made from),
-// at commit, which is the one the tag names. The workflow on main vouched
-// for every release it made, so without the commit an older release's file
-// and attestation passed for a newer one's.
+// by the tag's push (release.yml), or called by that run or run by hand
+// from the tag (image.yml), at commit, which is the one the tag names.
+// Without the commit, an older release's file and attestation would pass
+// for a newer one's.
 func Identity(repo, tag, workflow, commit string) verify.CertificateIdentity {
+	return identity(repo, workflow, "refs/tags/"+tag, commit)
+}
+
+// identity is the certificate of repo's workflow run at ref and commit.
+func identity(repo, workflow, ref, commit string) verify.CertificateIdentity {
 	pattern := "^https://github\\.com/" + regexp.QuoteMeta(repo) + "/\\.github/workflows/" + regexp.QuoteMeta(workflow) +
-		"@refs/(tags/" + regexp.QuoteMeta(tag) + "|heads/main)$"
+		"@" + regexp.QuoteMeta(ref) + "$"
 	san, err := verify.NewSANMatcher("", pattern)
 	if err != nil {
 		panic(err) // the pattern is ours
@@ -291,9 +353,11 @@ func Identity(repo, tag, workflow, commit string) verify.CertificateIdentity {
 	return id
 }
 
-// Verify says whether the bundle b vouches for the digest, signed by id,
-// with a certificate of Fulcio's, an entry in Rekor and a timestamp.
-func Verify(material root.TrustedMaterial, b []byte, id verify.CertificateIdentity, alg string, digest []byte) error {
+// Verify says whether the bundle b vouches for the digest as the subject
+// named name, signed by id, with a certificate of Fulcio's, an entry in
+// Rekor and a timestamp. One attestation covers every file of a release
+// run: the name is what makes it this file's and not another's of it.
+func Verify(material root.TrustedMaterial, b []byte, id verify.CertificateIdentity, name, alg string, digest []byte) error {
 	var sb bundle.Bundle
 	if err := sb.UnmarshalJSON(b); err != nil {
 		return fmt.Errorf("a bundle that is none: %w", err)
@@ -303,6 +367,15 @@ func Verify(material root.TrustedMaterial, b []byte, id verify.CertificateIdenti
 	if err != nil {
 		return err
 	}
-	_, err = v.Verify(&sb, verify.NewPolicy(verify.WithArtifactDigest(alg, digest), verify.WithCertificateIdentity(id)))
-	return err
+	result, err := v.Verify(&sb, verify.NewPolicy(verify.WithArtifactDigest(alg, digest), verify.WithCertificateIdentity(id)))
+	if err != nil {
+		return err
+	}
+	want := hex.EncodeToString(digest)
+	for _, s := range result.Statement.GetSubject() {
+		if s.GetName() == name && strings.EqualFold(s.GetDigest()[alg], want) {
+			return nil
+		}
+	}
+	return fmt.Errorf("the attestation is not for %s", name)
 }

@@ -108,6 +108,45 @@
 - `cairo.yml` and `cairo.lock` are written through a temporary file with a
   name of its own, and keep their mode.
 
+### Security
+
+- A release from before attestations is taken only as it was published:
+  Cairo 0.18.0 with the `SHA256SUMS` it was published with and its images
+  by the digests they were published with, the CLI 0.1.0 and 0.1.1 (and
+  `install.sh`) with their `SHA256SUMS`, whatever
+  `CAIRO_REQUIRE_ATTESTATION` says. Every other release needs its
+  attestation. Cairo older than 0.18.0 cannot read `cairo.yml`, and the
+  CLI turns it away.
+- An attestation vouches for a file or an image only under its own name,
+  and only when its workflow ran at the release's tag.
+- A lock of 0.18.0 that names its images by their tag alone runs them by
+  the digests they were published with, with no registry asked; the lock
+  file stays as it is until a command writes it (`cairo upgrade`,
+  `cairo ext add`).
+- A lock of a release after 0.18.0 names its images by their digest, and
+  each image of a release is checked the first time the machine runs it
+  (`cairo serve`, `cairo php` and the rest in Docker, and the builder of
+  `cairo build`); the first use needs GitHub and Sigstore once.
+- A runtime or skills archive that was taken without its attestation is
+  checked again at its next use, and the skills archive has its path only
+  once it was checked.
+- A release is made from a tag on a commit of `main` whose name is a
+  version: the release workflow starts only from a tag push and checks both
+  before it builds.
+- The walk up to `cairo.yml` stops at a folder that others may write and
+  that is not the user's own (`/tmp`, a shared `/srv`), as well as at
+  another user's. `cairo.yml` and `cairo.lock` are read only as a file that
+  the user or root owns, through a link only that the user or root made:
+  the owner and the kind are those of the file that was opened, and a FIFO
+  is refused without waiting on it. The walk goes up the folders as they
+  are, not as links name them. `.cairo/build.json` is written through a
+  file of its own renamed over it, so a link at its name is not followed.
+- `CAIRO_CONFIG` names the app's `cairo.yml` for the CLI as it does for the
+  runtime: the CLI reads that file and the `cairo.lock` beside it, under
+  the same checks, and does not walk. Where the walk stops at a `cairo.yml`
+  in a folder of root's that others may write, it says so and names the
+  file to set it to.
+
 ## [0.1.1] - 2026-12-17
 
 ### Fixed

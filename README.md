@@ -44,7 +44,14 @@ php.ini it uses, its PHP threads, its limits and its servers. The runtime and
 the CLI read it with the same code (the `config` package of cairophp/cairo),
 and the docs describe each setting: [cairo.yml](https://cairophp.github.io/docs/docs.html#configuration).
 A command finds the app as git finds a repository: the `cairo.yml` in the
-current directory or above it.
+current directory or above it. It looks only in folders that are yours, or
+root's that only root may write (not `/tmp` or a shared folder), and takes a
+`cairo.yml` or `cairo.lock` only when it is a file of yours or root's, and a
+link to one only when you or root made the link. Where it stops at a
+`cairo.yml` in a folder of root's that others may write, it says so:
+`CAIRO_CONFIG=path/cairo.yml` names the file instead, as it does for the
+runtime, and the CLI then reads that file (under the same checks) and the
+`cairo.lock` beside it, and looks for no other.
 
 ```yaml
 cairo: "0.18"
@@ -66,17 +73,24 @@ checked against the lock before it runs.
 Every runtime the CLI installs, and the CLI itself on `cairo upgrade --cli`,
 is also checked against its release's attestation: signed through Sigstore
 by GitHub, it says the file was built by the repository's release workflow
-(`release.yml` on the tag, or on main for a release run by hand) at the
+(`release.yml`, run by the push of the release's tag) at the
 commit that the release's tag names. The attestation is the release's
-`attestation.sigstore.json`, or GitHub's attestations API. In Docker the
-image of the lock is checked the same way, by its digest (`image.yml`). A
-file that an attestation does not vouch for is refused. Releases from
-before attestations (Cairo up to 0.18.0, the CLI up to 0.1.1) have none and
-are installed with a warning. Every later release has one: a later release
-that shows none, or whose check could not be made (GitHub or Sigstore
-cannot be reached), is refused. `CAIRO_REQUIRE_ATTESTATION=0` installs it
-with a warning, for a network that cannot reach Sigstore, and `=1` refuses
-the older releases too. Sigstore's roots are kept in `$CAIRO_HOME/sigstore`.
+`attestation.sigstore.json`, or GitHub's attestations API, and it must name
+the file it is for. In Docker the image of the lock is checked the same
+way, by its digest (`image.yml` at the release's tag), the first time the machine runs it, and
+`cairo build` checks the builder it starts from. A file that an
+attestation does not vouch for is refused. Releases from before
+attestations have none: Cairo 0.18.0 is taken only with the `SHA256SUMS`
+it was published with and its images only by the digests they were
+published with, and the CLI 0.1.0 and 0.1.1 by their `SHA256SUMS`. Cairo
+older than 0.18.0 cannot read `cairo.yml`, and the CLI runs none of it.
+Every later release has an attestation: one that shows none, or whose
+check could not be made (GitHub or Sigstore cannot be reached), is
+refused, so the first use of a release on a machine needs the network
+once. `CAIRO_REQUIRE_ATTESTATION=0` installs it with a warning, for a
+network that cannot reach Sigstore, and `=1` refuses the releases from
+before attestations too. A file taken without its attestation is checked
+again at its next use. Sigstore's roots are kept in `$CAIRO_HOME/sigstore`.
 
 ## Extensions
 
@@ -144,8 +158,9 @@ newer (BuildKit).
 | Variable | Effect |
 |----------|--------|
 | `CAIRO_HOME` | Where the runtimes and the skills are kept (default `~/.cairo`) |
+| `CAIRO_CONFIG` | The app's `cairo.yml`, instead of the one here or above; its `cairo.lock` is the one beside it |
 | `CAIRO_RUNTIME=docker` | Run the runtime in Docker on Linux too |
-| `CAIRO_REQUIRE_ATTESTATION` | What becomes of a download whose attestation could not be checked. Unset: refused for a release that has attestations (after Cairo 0.18.0, the CLI 0.1.1), a warning for an older one. `1`: refused for every release. `0`: a warning for every release. An attestation that does not vouch is refused whatever this says |
+| `CAIRO_REQUIRE_ATTESTATION` | What becomes of a download whose attestation could not be checked. Unset: refused for a release that has attestations (after Cairo 0.18.0, the CLI 0.1.1); one from before them is checked against the `SHA256SUMS` and image digests it was published with. `1`: refused for every release. `0`: a warning for every release. An attestation that does not vouch, or a `SHA256SUMS` or image that is not the one published before attestations, is refused whatever this says |
 | `GITHUB_TOKEN` | Sent to GitHub's API alone, for its rate limit; never with a download |
 | `CAIRO_GITHUB_API`, `CAIRO_GITHUB_URL` | A mirror of GitHub's API and downloads |
 | `CAIRO_PACKAGIST_URL`, `CAIRO_PECL_URL` | A mirror of Packagist and of PECL, for `cairo ext add` and `cairo ext update` |
