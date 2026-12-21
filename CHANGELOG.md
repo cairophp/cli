@@ -65,6 +65,10 @@
 
 ### Fixed
 
+- `cairo build --debian` compares the image's extensions with those of the
+  release's image only once that image was checked as the runtime's image
+  is (by its attestation, or by its pinned digest for 0.18.0). Where it
+  cannot be checked, the build says so and leaves the comparison out.
 - A call to GitHub's API or to a registry, and the read of a release's
   `SHA256SUMS` or attestation, ends with an error after a minute when its
   peer stalls, as Sigstore's roots do: a command no longer waits for it.
