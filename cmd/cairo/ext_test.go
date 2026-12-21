@@ -298,3 +298,39 @@ func TestAdvisoriesOfThePins(t *testing.T) {
 		}
 	}
 }
+
+// The Debian build compares the image's extensions with those of the
+// release's image only once that image was checked as the runtime's is:
+// one that is not the release's is never run.
+func TestTheDebianBuildRunsNoImageUnchecked(t *testing.T) {
+	e := newEnv(t)
+	e.vars = append(e.vars, "CAIRO_REQUIRE_ATTESTATION=") // as it is for a user
+	docker := e.fakeDocker()
+	app := t.TempDir()
+	write(t, app, "cairo.yml", "cairo: \"0.18\"\nphp: \"8.4\"\napp:\n  entry: cairo.php\nbuild:\n  extensions: [intl]\n")
+	write(t, app, "cairo.php", "<?php echo 'hi';\n")
+	sum := strings.Repeat("a", 64)
+	lock := func(image string) {
+		write(t, app, "cairo.lock", `{"cairo": "v0.18.0", "php": "8.4",
+ "assets": {"linux-amd64": {"name": "cairo-php8.4-linux-amd64", "sha256": "`+sum+`"}, "linux-arm64": {"name": "cairo-php8.4-linux-arm64", "sha256": "`+sum+`"}},
+ "image": "`+image+`",
+ "images": {"native": "ghcr.io/cairophp/cairo:0.18.0-php8.4-trixie@sha256:be1701e4bc05f83e8d392236bd03296ef512a559bd3314ce67a861845e4a521b"},
+ "extensions": [{"name": "intl"}]}`)
+	}
+	runs := func() string { return read(t, filepath.Join(docker, "runs")) }
+
+	other := "ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:" + strings.Repeat("e", 64)
+	lock(other)
+	contains(t, "build --debian", e.must(app, "build", "--debian"), "Built cairo-app-",
+		"The image's extensions are not compared with those of Cairo's binary: "+other+" is not the image")
+	if strings.Contains(runs(), strings.Repeat("e", 64)) {
+		t.Errorf("docker ran the image that is not the release's:\n%s", runs())
+	}
+
+	pinned := "ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:237119e38368fea972a4a4d53458999e0b0ad809fca75c4ce14457f2c2f65980"
+	lock("ghcr.io/cairophp/cairo:0.18.0-php8.4")
+	e.must(app, "build", "--debian")
+	if !strings.Contains(runs(), "run --rm -- "+pinned+" php -m") {
+		t.Errorf("docker did not compare with the release's image by its pinned digest:\n%s", runs())
+	}
+}

@@ -184,7 +184,12 @@ func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaf
 		return "", err
 	}
 	fmt.Fprintf(c.out, "Built %s: cairo serve runs the app in it\n", tag)
-	before, err1 := imageModules(ctx, l.Image)
+	checked, err := c.checkedImage(ctx, l)
+	if err != nil {
+		fmt.Fprintf(c.errw, "The image's extensions are not compared with those of Cairo's binary: %v\n", err)
+		return tag, nil
+	}
+	before, err1 := imageModules(ctx, checked)
 	after, err2 := imageModules(ctx, tag)
 	if err1 == nil && err2 == nil {
 		if lost := missing(before, after); len(lost) > 0 {
@@ -192,6 +197,14 @@ func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaf
 		}
 	}
 	return tag, nil
+}
+
+// checkedImage is the release's image of the lock, once it was checked as
+// the runtime's image is before it runs: a release's from before
+// attestations by the digest it was published with (the lock names it so
+// once it is read), any other by its attestation.
+func (c *cli) checkedImage(ctx context.Context, l *lock.Lock) (string, error) {
+	return l.Image, store.ImageOnce(ctx, c.attest, l.Cairo, l.Image)
 }
 
 // docker runs docker with BuildKit, which the Dockerfiles of the CLI need
