@@ -105,6 +105,22 @@
 - `cairo.yml` and `cairo.lock` are written through a temporary file with a
   name of its own, and keep their mode.
 
+### Security
+
+- The walk up to `cairo.yml` stops at a folder that others may write and
+  that is not the user's own (`/tmp`, a shared `/srv`), as well as at
+  another user's. `cairo.yml` and `cairo.lock` are read only as a file that
+  the user or root owns, through a link only that the user or root made:
+  the owner and the kind are those of the file that was opened, and a FIFO
+  is refused without waiting on it. The walk goes up the folders as they
+  are, not as links name them. `.cairo/build.json` is written through a
+  file of its own renamed over it, so a link at its name is not followed.
+- `CAIRO_CONFIG` names the app's `cairo.yml` for the CLI as it does for the
+  runtime: the CLI reads that file and the `cairo.lock` beside it, under
+  the same checks, and does not walk. Where the walk stops at a `cairo.yml`
+  in a folder of root's that others may write, it says so and names the
+  file to set it to.
+
 ## [0.1.1] - 2026-12-17
 
 ### Fixed
