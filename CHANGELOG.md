@@ -65,6 +65,10 @@
 
 ### Fixed
 
+- The runtime that the CLI starts on the machine is told that the
+  `cairo.yml` in `CAIRO_CONFIG` was checked (`CAIRO_CONFIG_FOUND`), so the
+  runtime, and the PHP its scripts start, read it again with the same owner
+  checks. Docker mode is as before.
 - `cairo build --debian` compares the image's extensions with those of the
   release's image only once that image was checked as the runtime's image
   is (by its attestation, or by its pinned digest for 0.18.0). Where it

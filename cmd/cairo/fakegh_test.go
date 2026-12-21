@@ -60,7 +60,7 @@ if [ "$1" = php ] && [ "$2" = -m ]; then
   printf '[PHP Modules]\nCore\nctype\nZend OPcache\n\n[Zend Modules]\nZend OPcache\n'
   exit 0
 fi
-echo "runtime ` + tag + `: $* config=$CAIRO_CONFIG binary=$CAIRO_BINARY"
+echo "runtime ` + tag + `: $* config=$CAIRO_CONFIG binary=$CAIRO_BINARY found=$CAIRO_CONFIG_FOUND"
 `)
 }
 

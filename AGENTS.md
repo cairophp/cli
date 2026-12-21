@@ -73,4 +73,5 @@ v0.1.0`). Only the repository's admins can: the ruleset "release tags"
 keeps every other push from creating, moving or deleting a `v*` tag. The
 tag push is the only way the `release` workflow starts; it stops unless the
 tag is a version on a commit of `main`, then publishes the binaries,
-`SHA256SUMS` and their attestation.
+`SHA256SUMS` and their attestation. A published release cannot be changed
+(immutable releases): what is wrong in it is fixed in a new version.
