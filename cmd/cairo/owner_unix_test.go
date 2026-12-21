@@ -71,8 +71,9 @@ func (a as) Mode() os.FileMode {
 }
 
 // The walk up stops at a directory of root's that others may write, as a
-// shared /srv or /tmp, and goes on through one that only root may write.
-// The user's own directory it goes through whatever its mode.
+// shared /srv or /tmp, and says so where a cairo.yml is there; it goes on
+// through one that only root may write. The user's own directory it goes
+// through whatever its mode.
 func TestFindConfigStopsAtAFolderOthersMayWrite(t *testing.T) {
 	root := t.TempDir()
 	work := filepath.Join(root, "work")
@@ -88,13 +89,14 @@ func TestFindConfigStopsAtAFolderOthersMayWrite(t *testing.T) {
 		perm os.FileMode
 		root bool
 		want string
+		says string // the error, where it stops at a cairo.yml
 	}{
-		{root, os.ModeSetgid | 0o775, true, ""},
-		{root, os.ModeSticky | 0o777, true, ""},
-		{root, 0o757, true, ""},
-		{root, 0o755, true, yml},
-		{root, 0o777, false, yml},
-		{work, os.ModeSetgid | 0o775, true, ""},
+		{root, os.ModeSetgid | 0o775, true, "", "a folder that others may write (" + root + " -rwxrwxr-x)"},
+		{root, os.ModeSticky | 0o777, true, "", "CAIRO_CONFIG=" + yml + " uses it"},
+		{root, 0o757, true, "", "others may write"},
+		{root, 0o755, true, yml, ""},
+		{root, 0o777, false, yml, ""},
+		{work, os.ModeSetgid | 0o775, true, "", ""}, // no cairo.yml there: silent
 	} {
 		lstat := func(p string) (os.FileInfo, error) {
 			info, err := os.Lstat(p)
@@ -107,8 +109,9 @@ func TestFindConfigStopsAtAFolderOthersMayWrite(t *testing.T) {
 			}
 			return as{info, uid, c.perm}, nil
 		}
-		if got, err := findConfig(work, lstat); got != c.want || err != nil {
-			t.Errorf("%s at %v (root's: %v): %q, %v; want %q", filepath.Base(c.dir), c.perm, c.root, got, err, c.want)
+		got, err := findConfig(work, lstat)
+		if got != c.want || (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s at %v (root's: %v): %q, %v; want %q, %q", filepath.Base(c.dir), c.perm, c.root, got, err, c.want, c.says)
 		}
 	}
 }
@@ -226,5 +229,38 @@ func TestWriteBuiltFollowsNoLink(t *testing.T) {
 	}
 	if info, err := os.Lstat(p.statePath(builtFile)); err != nil || !info.Mode().IsRegular() {
 		t.Errorf("build.json: %v, %v; want a file", info, err)
+	}
+}
+
+// CAIRO_CONFIG names the file, as it does for the runtime: it is read as a
+// file of the walk's is, from wherever the command runs, and one that is
+// not there or is refused is an error that names it, never a walk.
+func TestCairoConfigNamesTheFile(t *testing.T) {
+	app := t.TempDir()
+	yml := filepath.Join(app, "cairo.yml")
+	if err := os.WriteFile(yml, []byte("cairo: \"0.18\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	here := t.TempDir()
+	if err := os.WriteFile(filepath.Join(here, "cairo.yml"), []byte("cairo: \"0.17\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(here)
+	rel, _ := filepath.Rel(here, yml)
+	for _, named := range []string{yml, rel} {
+		t.Setenv("CAIRO_CONFIG", named)
+		if p, err := findProject(); err != nil || p.dir != app || p.yml() != yml {
+			t.Errorf("CAIRO_CONFIG=%s: %+v, %v", named, p, err)
+		}
+	}
+	fifo := filepath.Join(app, "fifo.yml")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{filepath.Join(app, "none.yml"), fifo} {
+		t.Setenv("CAIRO_CONFIG", named)
+		if p, err := findProject(); err == nil || !strings.Contains(err.Error(), "CAIRO_CONFIG") || !strings.Contains(err.Error(), named) {
+			t.Errorf("CAIRO_CONFIG=%s: %+v, %v; want an error that names it", named, p, err)
+		}
 	}
 }

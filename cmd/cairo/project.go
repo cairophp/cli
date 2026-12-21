@@ -25,7 +25,15 @@ type project struct {
 var errNoProject = errors.New("no cairo.yml here or above: cairo init writes one")
 
 func findProject() (*project, error) {
-	path, err := findConfig(".", os.Lstat)
+	// CAIRO_CONFIG names the file, as it does for the runtime: no walk.
+	path := os.Getenv("CAIRO_CONFIG")
+	named := path != ""
+	var err error
+	if named {
+		path, err = filepath.Abs(path)
+	} else {
+		path, err = findConfig(".", os.Lstat)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -36,6 +44,9 @@ func findProject() (*project, error) {
 		return nil, err
 	}
 	data, err := readOwn(path)
+	if err != nil && named {
+		return nil, fmt.Errorf("CAIRO_CONFIG: %w", err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +62,10 @@ func findProject() (*project, error) {
 // directory of another user's, or one that others may write and that is
 // not this user's (/tmp, a shared /srv), and a cairo.yml of another user's,
 // or a link to one that another user made, is an error. There, another
-// user's file would choose the runtime that runs as you. The walk goes up
-// the directories as they are, not as links name them. lstat is os.Lstat.
+// user's file would choose the runtime that runs as you. A cairo.yml in a
+// directory of root's that others may write is an error that says so:
+// CAIRO_CONFIG names it. The walk goes up the directories as they are, not
+// as links name them. lstat is os.Lstat.
 func findConfig(dir string, lstat func(string) (os.FileInfo, error)) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err == nil {
@@ -63,10 +76,16 @@ func findConfig(dir string, lstat func(string) (os.FileInfo, error)) (string, er
 	}
 	for {
 		info, err := lstat(dir)
-		if err != nil || !info.IsDir() || !trustedDir(info) {
+		if err != nil || !info.IsDir() {
 			return "", nil
 		}
 		path := filepath.Join(dir, config.Name)
+		if !trustedDir(info) {
+			if _, err := lstat(path); err == nil && sharedDir(info) {
+				return "", fmt.Errorf("%s is in a folder that others may write (%s %v): the CLI does not use it there; CAIRO_CONFIG=%s uses it, when it is yours or root's", path, dir, info.Mode().Perm(), path)
+			}
+			return "", nil
+		}
 		if info, err := lstat(path); err == nil && (info.Mode().IsRegular() || info.Mode()&fs.ModeSymlink != 0) {
 			if !trusted(info) {
 				return "", fmt.Errorf("%s belongs to another user: the CLI does not use it", path)

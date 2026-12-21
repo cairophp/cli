@@ -26,6 +26,13 @@ func trustedDir(info os.FileInfo) bool {
 	return ok && (int(st.Uid) == os.Getuid() || st.Uid == 0 && info.Mode().Perm()&0o022 == 0)
 }
 
+// sharedDir says whether the directory of info is root's and others may
+// write it: where the walk stops and says why.
+func sharedDir(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0 && int(st.Uid) != os.Getuid() && info.Mode().Perm()&0o022 != 0
+}
+
 // openOwn opens the file at path when it is a file of this user's or
 // root's: a link to it only of theirs, and the owner and the kind read
 // from the file that was opened, so the file checked is the file read. A

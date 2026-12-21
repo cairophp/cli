@@ -115,6 +115,11 @@
   is refused without waiting on it. The walk goes up the folders as they
   are, not as links name them. `.cairo/build.json` is written through a
   file of its own renamed over it, so a link at its name is not followed.
+- `CAIRO_CONFIG` names the app's `cairo.yml` for the CLI as it does for the
+  runtime: the CLI reads that file and the `cairo.lock` beside it, under
+  the same checks, and does not walk. Where the walk stops at a `cairo.yml`
+  in a folder of root's that others may write, it says so and names the
+  file to set it to.
 
 ## [0.1.1] - 2026-12-17
 
