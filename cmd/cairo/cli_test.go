@@ -243,3 +243,34 @@ func TestAttestationOfTheRuntime(t *testing.T) {
 	e := newEnv(t)
 	e.fails(t.TempDir(), "Cairo 0.17.0 cannot read cairo.yml: the CLI runs Cairo 0.18.0 and later", "init", "--cairo", "0.17", "--php", "8.4", "--no-composer")
 }
+
+// A lock of 0.18.0 that names its image by its tag alone runs the image by
+// the digest it was published with: in Docker, and in the Dockerfile that
+// cairo docker writes. The lock itself stays as it was.
+func TestALockOf018ByTagRunsItsPinnedImage(t *testing.T) {
+	e := newEnv(t)
+	docker := e.fakeDocker()
+	e.vars = append(e.vars, "CAIRO_RUNTIME=docker")
+	app := t.TempDir()
+	write(t, app, "cairo.yml", "cairo: \"0.18\"\nphp: \"8.4\"\napp:\n  entry: server.php\n")
+	write(t, app, "server.php", "<?php\n")
+	lock := `{
+  "cairo": "v0.18.0",
+  "php": "8.4",
+  "assets": {
+    "linux-amd64": {"name": "cairo-php8.4-linux-amd64", "sha256": "` + strings.Repeat("a", 64) + `"},
+    "linux-arm64": {"name": "cairo-php8.4-linux-arm64", "sha256": "` + strings.Repeat("b", 64) + `"}
+  },
+  "image": "ghcr.io/cairophp/cairo:0.18.0-php8.4"
+}
+`
+	write(t, app, "cairo.lock", lock)
+	const pinned = "ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:237119e38368fea972a4a4d53458999e0b0ad809fca75c4ce14457f2c2f65980"
+	e.must(app, "serve")
+	contains(t, "docker run", read(t, filepath.Join(docker, "runs")), pinned)
+	e.must(app, "docker")
+	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM "+pinned)
+	if got := read(t, filepath.Join(app, "cairo.lock")); got != lock {
+		t.Errorf("the lock was written:\n%s", got)
+	}
+}
