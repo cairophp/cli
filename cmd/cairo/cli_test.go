@@ -111,7 +111,15 @@ func TestInitServeAndUpgrade(t *testing.T) {
 	sub := filepath.Join(app, "public")
 	os.Mkdir(sub, 0o755)
 	out = e.must(sub, "serve", "--watch")
-	contains(t, "serve", out, "runtime v0.19.0: serve --watch config="+filepath.Join(app, "cairo.yml"), "binary="+runtimePath)
+	contains(t, "serve", out, "runtime v0.19.0: serve --watch config="+filepath.Join(app, "cairo.yml"), "binary="+runtimePath,
+		"found="+filepath.Join(app, "cairo.yml"))
+	// The file the CLI checked is the one marked, whatever the environment had.
+	vars := e.vars
+	e.vars = append(e.vars, "CAIRO_CONFIG_FOUND=/elsewhere/cairo.yml")
+	if out := e.must(sub, "serve"); strings.Contains(out, "/elsewhere") || !strings.Contains(out, "found="+filepath.Join(app, "cairo.yml")) {
+		t.Errorf("serve with another CAIRO_CONFIG_FOUND in the environment:\n%s", out)
+	}
+	e.vars = vars
 	contains(t, "php", e.must(app, "php", "-r", "echo 1;"), "runtime v0.19.0: php -r echo 1;")
 
 	out = e.must(app, "upgrade")
@@ -268,6 +276,9 @@ func TestALockOf018ByTagRunsItsPinnedImage(t *testing.T) {
 	const pinned = "ghcr.io/cairophp/cairo:0.18.0-php8.4@sha256:237119e38368fea972a4a4d53458999e0b0ad809fca75c4ce14457f2c2f65980"
 	e.must(app, "serve")
 	contains(t, "docker run", read(t, filepath.Join(docker, "runs")), pinned)
+	if strings.Contains(read(t, filepath.Join(docker, "runs")), "CAIRO_CONFIG_FOUND") {
+		t.Error("Docker mode marks cairo.yml as found: the container's file is the mounted folder's")
+	}
 	e.must(app, "docker")
 	contains(t, "Dockerfile", read(t, filepath.Join(app, "Dockerfile")), "FROM "+pinned)
 	if got := read(t, filepath.Join(app, "cairo.lock")); got != lock {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,8 +89,17 @@ func (r *runner) run(args []string, wait bool, serve bool) error {
 	return start(docker, append([]string{"docker"}, r.docker(args, serve).Command()...), os.Environ(), wait)
 }
 
+// foundEnv is the runtime's mark of a cairo.yml that was checked before it
+// was named in CAIRO_CONFIG (foundEnv in cairophp/cairo's cmd/cairo): the
+// runtime, and the PHP its scripts start, read that path again with the same
+// owner checks. The CLI checked the file it found or was named (readOwn).
+const foundEnv = "CAIRO_CONFIG_FOUND"
+
 func (r *runner) nativeEnv() []string {
-	env := append(os.Environ(), "CAIRO_CONFIG="+r.p.yml())
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "CAIRO_CONFIG=") || strings.HasPrefix(kv, foundEnv+"=")
+	})
+	env = append(env, "CAIRO_CONFIG="+r.p.yml(), foundEnv+"="+r.p.yml())
 	if os.Getenv("CAIRO_BINARY") == "" {
 		// What Laravel's cairo:serve and Octane's driver start.
 		env = append(env, "CAIRO_BINARY="+r.binary)
