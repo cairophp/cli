@@ -208,20 +208,20 @@ func TestCheckSocket(t *testing.T) {
 // over it: a link at its name is replaced, and what it named is untouched.
 func TestWriteBuiltFollowsNoLink(t *testing.T) {
 	p := &project{dir: t.TempDir()}
-	victim := filepath.Join(t.TempDir(), "bashrc")
-	if err := os.WriteFile(victim, []byte("mine"), 0o600); err != nil {
+	other := filepath.Join(t.TempDir(), "other-file")
+	if err := os.WriteFile(other, []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(p.statePath(""), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(victim, p.statePath(builtFile)); err != nil {
+	if err := os.Symlink(other, p.statePath(builtFile)); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.writeBuilt(&built{Kind: "binary", Cairo: "v0.19.0", PHP: "8.6"}); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(victim); string(data) != "mine" {
+	if data, _ := os.ReadFile(other); string(data) != "mine" {
 		t.Errorf("the file the link named: %q", data)
 	}
 	if info, err := os.Lstat(p.statePath(builtFile)); err != nil || !info.Mode().IsRegular() {
