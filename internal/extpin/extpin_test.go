@@ -304,10 +304,25 @@ func TestAdvisories(t *testing.T) {
 	s.set("/api/security-advisories/", []byte(`{"advisories":{"phpredis/phpredis":[`+
 		`{"advisoryId":"PKSA-1","title":"bad","affectedVersions":"<6.3.1","link":"https://example.com/1"},`+
 		`{"advisoryId":"PKSA-2","title":"old","affectedVersions":"<5.0","link":"https://example.com/2"}]}}`))
-	pins := []phpext.Extension{{Name: "redis", PIE: "phpredis/phpredis", Version: "6.3.0"}, {Name: "soap"}}
-	got, err := Advisories(context.Background(), pins)
-	if err != nil || len(got) != 1 || got[0].ID != "PKSA-1" {
-		t.Fatalf("%+v, %v", got, err)
+	s.packagist(t, "phpredis/phpredis", redisVersion("6.3.1", "c631"), redisVersion("6.3.0", "c630"))
+	pins := []phpext.Extension{{Name: "redis", PIE: "phpredis/phpredis", Version: "6.3.0", Commit: "c630"}, {Name: "soap"}}
+	got, notes, err := Advisories(context.Background(), pins)
+	if err != nil || len(notes) != 0 || len(got) != 1 || got[0].ID != "PKSA-1" {
+		t.Fatalf("%+v, %q, %v", got, notes, err)
+	}
+
+	// A pin whose version names another commit's tag is advised by its commit's.
+	pins[0].Commit = "c631"
+	got, notes, err = Advisories(context.Background(), pins)
+	if err != nil || len(got) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "cairo.lock names version 6.3.0, but the pinned commit c631 is 6.3.1 on Packagist") {
+		t.Fatalf("another commit's version: %+v, %q, %v", got, notes, err)
+	}
+
+	// A commit that is no tagged version: every advisory may apply.
+	pins[0].Commit = "beef"
+	got, notes, err = Advisories(context.Background(), pins)
+	if err != nil || len(got) != 2 || !got[0].Unread || !got[1].Unread || len(notes) != 1 || !strings.Contains(notes[0], "which is no tagged version on Packagist") {
+		t.Fatalf("an untagged commit: %+v, %q, %v", got, notes, err)
 	}
 }
 
