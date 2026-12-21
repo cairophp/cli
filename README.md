@@ -44,7 +44,14 @@ php.ini it uses, its PHP threads, its limits and its servers. The runtime and
 the CLI read it with the same code (the `config` package of cairophp/cairo),
 and the docs describe each setting: [cairo.yml](https://cairophp.github.io/docs/docs.html#configuration).
 A command finds the app as git finds a repository: the `cairo.yml` in the
-current directory or above it.
+current directory or above it. It looks only in folders that are yours, or
+root's that only root may write (not `/tmp` or a shared folder), and takes a
+`cairo.yml` or `cairo.lock` only when it is a file of yours or root's, and a
+link to one only when you or root made the link. Where it stops at a
+`cairo.yml` in a folder of root's that others may write, it says so:
+`CAIRO_CONFIG=path/cairo.yml` names the file instead, as it does for the
+runtime, and the CLI then reads that file (under the same checks) and the
+`cairo.lock` beside it, and looks for no other.
 
 ```yaml
 cairo: "0.18"
@@ -151,6 +158,7 @@ newer (BuildKit).
 | Variable | Effect |
 |----------|--------|
 | `CAIRO_HOME` | Where the runtimes and the skills are kept (default `~/.cairo`) |
+| `CAIRO_CONFIG` | The app's `cairo.yml`, instead of the one here or above; its `cairo.lock` is the one beside it |
 | `CAIRO_RUNTIME=docker` | Run the runtime in Docker on Linux too |
 | `CAIRO_REQUIRE_ATTESTATION` | What becomes of a download whose attestation could not be checked. Unset: refused for a release that has attestations (after Cairo 0.18.0, the CLI 0.1.1); one from before them is checked against the `SHA256SUMS` and image digests it was published with. `1`: refused for every release. `0`: a warning for every release. An attestation that does not vouch, or a `SHA256SUMS` or image that is not the one published before attestations, is refused whatever this says |
 | `GITHUB_TOKEN` | Sent to GitHub's API alone, for its rate limit; never with a download |

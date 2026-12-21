@@ -18,7 +18,7 @@ import (
 // extList lists the extensions of cairo.yml with their pins, and those of
 // the app's runtime.
 func (c *cli) extList(ctx context.Context, p *project) error {
-	l, err := lock.Read(p.lockPath())
+	l, err := p.readLock()
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (c *cli) extCheck(ctx context.Context, p *project) error {
 	if err != nil {
 		return err
 	}
-	l, err := lock.Read(p.lockPath())
+	l, err := p.readLock()
 	if err != nil {
 		return err
 	}

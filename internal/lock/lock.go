@@ -74,6 +74,11 @@ func Read(path string) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
+	return Decode(path, data)
+}
+
+// Decode checks data as the lock at path.
+func Decode(path string, data []byte) (*Lock, error) {
 	var l Lock
 	if err := json.Unmarshal(data, &l); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
