@@ -117,7 +117,9 @@
 - An attestation vouches for a file or an image only under its own name,
   and only when its workflow ran at the release's tag.
 - A lock of 0.18.0 that names its images by their tag alone runs them by
-  the digests they were published with.
+  the digests they were published with, with no registry asked; the lock
+  file stays as it is until a command writes it (`cairo upgrade`,
+  `cairo ext add`).
 - A lock of a release after 0.18.0 names its images by their digest, and
   each image of a release is checked the first time the machine runs it
   (`cairo serve`, `cairo php` and the rest in Docker, and the builder of
