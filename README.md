@@ -44,7 +44,10 @@ php.ini it uses, its PHP threads, its limits and its servers. The runtime and
 the CLI read it with the same code (the `config` package of cairophp/cairo),
 and the docs describe each setting: [cairo.yml](https://cairophp.github.io/docs/docs.html#configuration).
 A command finds the app as git finds a repository: the `cairo.yml` in the
-current directory or above it.
+current directory or above it. It looks only in folders that are yours, or
+root's that only root may write (not `/tmp` or a shared folder), and takes a
+`cairo.yml` or `cairo.lock` only when it is a file of yours or root's, and a
+link to one only when you or root made the link.
 
 ```yaml
 cairo: "0.18"

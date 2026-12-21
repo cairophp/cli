@@ -35,7 +35,7 @@ func doctorCommand(ctx context.Context, c *cli, args []string) error {
 		return nil
 	}
 	line("App", "%s", p.yml())
-	l, err := lock.Read(p.lockPath())
+	l, err := p.readLock()
 	switch {
 	case err != nil:
 		line("Lock", "%v", err)

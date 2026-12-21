@@ -99,7 +99,7 @@ func (c *cli) extRemove(p *project, names []string) error {
 	if len(names) == 0 {
 		return errors.New("ext remove: name the extensions")
 	}
-	l, err := lock.Read(p.lockPath())
+	l, err := p.readLock()
 	if err != nil {
 		return err
 	}

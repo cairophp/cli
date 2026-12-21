@@ -10,6 +10,7 @@ import (
 	"regexp"
 
 	"github.com/cairophp/cairo/config"
+	"github.com/cairophp/cli/internal/atomicfile"
 )
 
 // The app's own runtime, which cairo build makes, is kept in .cairo: a
@@ -68,7 +69,7 @@ func (p *project) writeBuilt(b *built) error {
 	if err := os.MkdirAll(p.statePath(""), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p.statePath(builtFile), append(data, '\n'), 0o644)
+	return atomicfile.Write(p.statePath(builtFile), append(data, '\n'), 0o644)
 }
 
 // needsBuild says whether cairo.yml asks for an own runtime.

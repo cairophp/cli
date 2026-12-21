@@ -56,7 +56,7 @@ func (c *cli) upgradeCLI(ctx context.Context) error {
 }
 
 func (c *cli) upgradeApp(ctx context.Context, p *project, spec string) error {
-	old, err := lock.Read(p.lockPath())
+	old, err := p.readLock()
 	if err != nil {
 		return err
 	}
