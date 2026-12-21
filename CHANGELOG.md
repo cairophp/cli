@@ -63,6 +63,9 @@
 
 ### Fixed
 
+- A call to GitHub's API or to a registry, and the read of a release's
+  `SHA256SUMS` or attestation, ends with an error after a minute when its
+  peer stalls, as Sigstore's roots do: a command no longer waits for it.
 - A runtime that is already in the store is checked against the lock's
   SHA-256 before it runs: the first time a lock names it and again when
   the file or the lock changes. The skills archive is checked each time it
