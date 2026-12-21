@@ -115,9 +115,13 @@ glibc binary load it as a file), not thread-safe, not for Linux, not for
 the app's PHP, or binaries alone. The first pin of a package is trusted
 once, with its repository and commit printed; `cairo ext update` pins
 again and prints what changed. Packagist's security advisories of the
-pinned packages are printed at each pin and each build, and `--strict`
-refuses to build with one. An advisory whose versions cannot be read is
-printed as one that may apply, and `--strict` refuses that too.
+pinned packages are printed at each pin and each build, by the tagged
+versions that Packagist has for the pinned commit, not by the version
+`cairo.lock` names: a pin whose version is another commit's says so, and
+a commit that is no tagged version makes every advisory of its package
+one that may apply. `--strict` refuses to build with an advisory that
+applies. An advisory whose versions cannot be read is printed as one that
+may apply, and `--strict` refuses that too.
 
 `cairo build` compiles the extensions into the release's static binary in
 Docker, with the builder of the release, by its digest: one step fetches

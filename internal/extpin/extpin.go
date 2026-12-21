@@ -163,14 +163,11 @@ func (r *Resolver) fetch(ctx context.Context, u string) (*fetched, error) {
 	return f, nil
 }
 
-// Advisories are the known vulnerabilities, by Packagist, of the versions
-// of the PIE packages among pins.
-func Advisories(ctx context.Context, pins []phpext.Extension) ([]phpext.Advisory, error) {
-	versions := map[string]string{}
-	for _, e := range pins {
-		if e.Kind() == phpext.PIE {
-			versions[e.PIE] = e.Version
-		}
-	}
-	return phpext.Advisories(ctx, metaClient(), phpext.AdvisoriesURL, versions)
+// Advisories are the known vulnerabilities, by Packagist, of the PIE
+// packages among pins, by the tagged versions of their pinned commits, and
+// the lines to write of a pin whose version is another commit's or whose
+// commit is no tagged version (phpext.AdvisoriesOf, as the builder has
+// them).
+func Advisories(ctx context.Context, pins []phpext.Extension) ([]phpext.Advisory, []string, error) {
+	return phpext.AdvisoriesOf(ctx, metaClient(), phpext.AdvisoriesURL, phpext.PackagistURL, pins)
 }
