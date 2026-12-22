@@ -6,8 +6,9 @@
 # It downloads the newest release for this machine, checks it against the
 # release's SHA256SUMS and against the release's attestation: built by
 # cairophp/cli's release workflow, at the commit of the release's tag. That
-# check needs GitHub's CLI (gh), installed and signed in; without it the
-# script says so and goes by SHA256SUMS. Every release after 0.1.1 has an
+# check needs GitHub's CLI (gh), installed, signed in and new enough to have
+# "gh attestation verify --source-digest"; without it the script says so and
+# goes by SHA256SUMS. Every release after 0.1.1 has an
 # attestation, so one that shows none is refused. It puts the CLI in
 # $CAIRO_BIN (default: ~/.local/bin).
 # CAIRO_CLI_VERSION=v0.1.0 installs that release instead.
@@ -89,6 +90,14 @@ unchecked() {
   fi
   echo "install.sh: warning: $asset $1: checked by SHA256SUMS alone" >&2
 }
+# A gh from before "gh attestation", or before its --source-digest, cannot
+# make the check: that is a check not made, not an attestation that fails.
+can_verify() {
+  case "$(gh attestation verify --help 2>/dev/null)" in
+    *--source-digest*) return 0 ;;
+  esac
+  return 1
+}
 code="$(curl -sSL -o "$tmp/attestation.sigstore.json" -w '%{http_code}' "$base/attestation.sigstore.json" 2>/dev/null)" || code=000
 if [ "$code" = 404 ] && [ -n "$attested" ] && [ "$require" != 0 ]; then
   echo "install.sh: $asset of $version has no attestation, and every release after 0.1.1 has one: not installed (CAIRO_REQUIRE_ATTESTATION=0 installs it by SHA256SUMS alone)" >&2
@@ -103,6 +112,8 @@ elif ! command -v gh >/dev/null 2>&1; then
   unchecked "could not be checked (install GitHub's CLI, gh, to check it)"
 elif ! gh auth status >/dev/null 2>&1; then
   unchecked "could not be checked (gh is not signed in: gh auth login)"
+elif ! can_verify; then
+  unchecked "could not be checked (this gh is too old to check an attestation: update it)"
 elif ! commit="$(gh api "repos/$repo/commits/tags/$version" --jq .sha 2>/dev/null)" || [ "${#commit}" != 40 ]; then
   unchecked "could not be checked (the commit of $version could not be read)"
 elif ! gh attestation verify "$tmp/$asset" --bundle "$tmp/attestation.sigstore.json" \
