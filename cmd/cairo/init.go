@@ -63,7 +63,7 @@ func parseInit(c *cli, args []string) (initOptions, error) {
 	symfony := fs.Bool("symfony", false, "a Symfony app: requires cairophp/symfony-runtime and names it in composer.json")
 	fs.BoolVar(&o.octane, "octane", false, "a Laravel app served through Laravel Octane: requires laravel/octane and cairophp/laravel-octane too")
 	fs.StringVar(&o.php, "php", "", "the PHP version (default: the newest of the release)")
-	fs.StringVar(&o.cairo, "cairo", "", "the Cairo version, 0.18 or 0.18.1 (default: the newest)")
+	fs.StringVar(&o.cairo, "cairo", "", "the Cairo version, 0.19 or 0.19.1 (default: the newest)")
 	fs.BoolVar(&o.force, "force", false, "write cairo.yml and php.ini again where they are")
 	fs.BoolVar(&o.noComposer, "no-composer", false, "do not run Composer: print what to run instead")
 	if err := fs.Parse(args); err != nil {
