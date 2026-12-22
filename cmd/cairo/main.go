@@ -29,7 +29,7 @@ var version = "dev"
 const usage = `cairo: the command line of Cairo, the PHP application server
 
 Usage:
-  cairo init [--laravel | --symfony] [--octane] [--php 8.4] [--cairo 0.18] [--force] [--no-composer]
+  cairo init [--laravel | --symfony] [--octane] [--php 8.4] [--cairo 0.19] [--force] [--no-composer]
   cairo install                  install the runtime of cairo.lock (written from cairo.yml when missing)
   cairo serve [flags] [file]     serve the app (cairo-runtime serve, with cairo.yml)
   cairo php [args]               PHP's command line on the app's runtime

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+PHP extensions built into an app's static binary: `cairo ext add` pins
+one of PHP's own, a PECL package, a PIE package or a folder of the app's
+in `cairo.lock`, and `cairo build` has the release's builder compile what
+the lock pins, with no network while it compiles. `cairo docker --scratch`
+puts that binary on an empty image. Every download is checked against its
+release's attestation as well as its `SHA256SUMS`, and the lock names a
+release's images by their digest. It needs Cairo 0.18 or newer, and Cairo
+0.19 for `cairo ext`, `cairo build` and `cairo docker --scratch`.
+
+**Upgrading from 0.1.** `cairo upgrade --cli`, or `install.sh` again. A
+release after Cairo 0.18.0 that shows no attestation is refused
+(`CAIRO_REQUIRE_ATTESTATION=0` takes it by its `SHA256SUMS` alone).
+`cairo build` needs Docker 23 or newer. The walk up to `cairo.yml` stops
+at a folder that others may write: the CLI says so there, and
+`CAIRO_CONFIG` names the file.
+
 ### Added
 
 - PHP extensions from PECL, from PIE packages and from the app's own
@@ -179,6 +197,7 @@ The first release of the `cairo` command. It needs Cairo 0.18 or newer.
 - `install.sh`, which installs the newest release and checks it against its
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/cairophp/cli/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/cairophp/cli/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/cairophp/cli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/cairophp/cli/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/cairophp/cli/releases/tag/v0.1.0
