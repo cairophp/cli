@@ -35,7 +35,8 @@ opcache.max_accelerated_files = 50000
 ; serve new code: Cairo has the threads it starts after a reload compare
 ; the files with the disk.
 opcache.validate_timestamps = 0
-; The JIT is off. Turn it on for code that computes a lot, and measure:
-; most web requests wait on I/O and gain nothing from it.
-;opcache.jit = tracing
-;opcache.jit_buffer_size = 64M
+; Cairo turns PHP's tracing JIT on by itself where PHP has one, with a
+; buffer of 64M: as opcache.jit = 1054 from PHP 8.4. Do not set it to
+; "tracing" or "on" here: PHP 8.4 to 8.6 can then hand a catch an old value
+; of a local variable (php-src#24445). This line turns the JIT off:
+;opcache.jit = disable
