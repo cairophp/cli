@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- The `php.ini` that `cairo init` writes said that the JIT is off and
+  offered `opcache.jit = tracing` to turn it on. The runtime turns the JIT
+  on by itself, and from PHP 8.4 without the locals it kept in registers
+  (`1054`), because PHP 8.4 to 8.6 can hand a `catch` an old value of a
+  local otherwise (php-src#24445): the file now says so, and offers the
+  line that turns the JIT off.
 - `install.sh` with a `gh` that cannot check an attestation (one from
   before `gh attestation verify --source-digest`, such as the 2.46 of
   Ubuntu's package) says that the check could not be made and installs by
