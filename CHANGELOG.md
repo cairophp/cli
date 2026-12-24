@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+Two fixes. The `php.ini` that `cairo init` writes describes the JIT as
+Cairo 0.20 runs it, and `install.sh` installs by `SHA256SUMS` where the
+`gh` it finds is too old to check an attestation.
+
 ### Fixed
 
 - The `php.ini` that `cairo init` writes said that the JIT is off and
@@ -211,7 +217,8 @@ The first release of the `cairo` command. It needs Cairo 0.18 or newer.
 - `install.sh`, which installs the newest release and checks it against its
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/cairophp/cli/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/cairophp/cli/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/cairophp/cli/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cairophp/cli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/cairophp/cli/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/cairophp/cli/releases/tag/v0.1.0
