@@ -4,9 +4,16 @@
 
 ## [0.2.1] - 2026-12-24
 
-Two fixes. The `php.ini` that `cairo init` writes describes the JIT as
-Cairo 0.20 runs it, and `install.sh` installs by `SHA256SUMS` where the
-`gh` it finds is too old to check an attestation.
+Two fixes, and the cli reads `cairo.yml` as Cairo 0.20 does. The `php.ini`
+that `cairo init` writes describes the JIT as Cairo 0.20 runs it, and
+`install.sh` installs by `SHA256SUMS` where the `gh` it finds is too old to
+check an attestation.
+
+### Changed
+
+- The cli is built on Cairo 0.20.0's packages (`config`, `phpext`,
+  `codegen`, `admin`), so it reads and checks `cairo.yml` as the runtime of
+  0.20 does, `limits.max_running` included.
 
 ### Fixed
 
