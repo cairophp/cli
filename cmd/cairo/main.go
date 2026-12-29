@@ -1,9 +1,10 @@
 // Command cairo is the command line of Cairo, the PHP application server:
 // it sets an app up (cairo init), installs the runtime its cairo.lock names
-// and runs it (cairo run, cairo serve, cairo php), talks to the server that runs
-// (cairo status, reload, logs), builds the app's own runtime and image, and
-// generates what the app needs from Cairo (gRPC code, stubs, the skills of
-// coding agents). The runtime itself is cairophp/cairo's cairo-runtime.
+// and runs it (cairo run, and cairo serve and cairo php for a runtime from
+// before it), talks to the server that runs (cairo status, reload, logs),
+// builds the app's own runtime and image, and generates what the app needs
+// from Cairo (gRPC code, stubs, the skills of coding agents). The runtime
+// itself is cairophp/cairo's cairo-runtime.
 package main
 
 import (
@@ -33,8 +34,9 @@ Usage:
   cairo install                  install the runtime of cairo.lock (written from cairo.yml when missing)
   cairo run [flags] [file [args] | folder]
                                  run a PHP file, a script or one that starts servers; serve a folder
-  cairo serve [flags] [file]     serve the app (cairo-runtime serve, with cairo.yml)
-  cairo php [args]               PHP's command line on the app's runtime
+                                 (from Cairo 0.21 on; with no file, the entry of cairo.yml)
+  cairo serve [flags] [file]     serve the app (every Cairo; cairo run does it too)
+  cairo php [args]               PHP's command line (every Cairo; cairo run does it too)
   cairo funcs [args]             the native functions of the app's runtime
   cairo status                   what the app's server runs, and its threads
   cairo reload | drain | stop    new code, stop taking requests, stop the server

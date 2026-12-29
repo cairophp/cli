@@ -72,3 +72,27 @@ func TestRunInDocker(t *testing.T) {
 		}
 	}
 }
+
+// cairo init writes the server.php that its runtime can run: one that makes
+// its server itself from the first release with cairo run on, and the one
+// that returns its App for a release before it.
+func TestInitWritesAServerForItsRuntime(t *testing.T) {
+	e := newEnv(t)
+	e.gh.cairo("v0.21.0", "8.4")
+	for version, want := range map[string]struct{ file, not, next, octane string }{
+		"0.20": {"return $app;", "new Server()", "\n  cairo serve ", "cairo php artisan octane:start"},
+		"0.21": {"$http->serve();", "App;", "\n  cairo run ", "cairo run artisan octane:start"},
+	} {
+		app := t.TempDir()
+		out := e.must(app, "init", "--cairo", version, "--php", "8.4", "--no-composer")
+		server := read(t, filepath.Join(app, "server.php"))
+		contains(t, "server.php of "+version, server, want.file)
+		contains(t, "init of "+version, out, want.next)
+		if strings.Contains(server, want.not) {
+			t.Errorf("server.php of %s has %q:\n%s", version, want.not, server)
+		}
+		laravel := t.TempDir()
+		write(t, laravel, "artisan", "<?php\n")
+		contains(t, "init --octane of "+version, e.must(laravel, "init", "--octane", "--cairo", version, "--php", "8.4", "--no-composer"), want.octane)
+	}
+}

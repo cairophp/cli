@@ -31,8 +31,9 @@ func forward(name string) command {
 }
 
 // outsideAnApp runs a command where no cairo.yml is on the newest runtime
-// installed: cairo run and cairo php of a script, and cairo serve of a file or a
-// folder named (what Laravel's cairo:serve and Octane's driver run).
+// installed: cairo run of any file or folder, cairo php of a script, and
+// cairo serve of a file or a folder named (what Laravel's cairo:serve and
+// Octane's driver run).
 func outsideAnApp(name string, args []string) error {
 	installed, err := store.Installed()
 	if err != nil {
