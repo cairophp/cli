@@ -108,7 +108,7 @@ func (c container) Logs(ctx context.Context, follow bool, w io.Writer) error {
 // notRunning says that nothing answered, which is most often a server
 // that is not running.
 func notRunning(err error) error {
-	return fmt.Errorf("the app's server does not answer; is it running (cairo serve)? %w", err)
+	return fmt.Errorf("the app's server does not answer; is it running (cairo run, cairo serve)? %w", err)
 }
 
 func statusCommand(ctx context.Context, c *cli, args []string) error {
