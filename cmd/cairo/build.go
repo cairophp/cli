@@ -126,7 +126,7 @@ func (c *cli) buildStatic(ctx context.Context, p *project, l *lock.Lock, img sca
 	if err := os.Rename(made, bin); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "Built %s: cairo serve runs it\n", relTo(p.dir, bin))
+	fmt.Fprintf(c.out, "Built %s: the app runs on it from now on\n", relTo(p.dir, bin))
 	return nil
 }
 
@@ -144,7 +144,7 @@ func (c *cli) buildLegacy(ctx context.Context, p *project, r *scaffold.Runtime) 
 	if err := c.docker(ctx, builderRun(p.dir, filepath.Dir(p.statePath(builtBin)), r, owner)...); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "Built %s: cairo serve runs it\n", relTo(p.dir, p.statePath(builtBin)))
+	fmt.Fprintf(c.out, "Built %s: the app runs on it from now on\n", relTo(p.dir, p.statePath(builtBin)))
 	return nil
 }
 
@@ -183,7 +183,7 @@ func (c *cli) buildImage(ctx context.Context, p *project, l *lock.Lock, img scaf
 	if err := c.docker(ctx, "build", "--file", dockerfile, "--tag", tag, "--", dir); err != nil {
 		return "", err
 	}
-	fmt.Fprintf(c.out, "Built %s: cairo serve runs the app in it\n", tag)
+	fmt.Fprintf(c.out, "Built %s: the app runs in it from now on\n", tag)
 	checked, err := c.checkedImage(ctx, l)
 	if err != nil {
 		fmt.Fprintf(c.errw, "The image's extensions are not compared with those of Cairo's binary: %v\n", err)

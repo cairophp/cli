@@ -14,10 +14,24 @@ import (
 // runSince is the first release whose runtime has `cairo run`.
 const runSince = "v0.21"
 
+// hasRun says whether the runtime of the release tag has `cairo run`.
+func hasRun(tag string) bool {
+	return semver.Compare(semver.MajorMinor(tag), runSince) >= 0
+}
+
+// startCommand is the command that serves an app on the release tag:
+// `cairo run`, or `cairo serve` on a release from before it.
+func startCommand(tag string) string {
+	if hasRun(tag) {
+		return "cairo run"
+	}
+	return "cairo serve"
+}
+
 // hasCommand refuses a runtime from before the command name, which would
 // print its usage.
 func hasCommand(name, tag string) error {
-	if name != "run" || semver.Compare(semver.MajorMinor(tag), runSince) >= 0 {
+	if name != "run" || hasRun(tag) {
 		return nil
 	}
 	return fmt.Errorf("cairo run needs Cairo %s or later, and this is %s: cairo upgrade moves the app to the newest, and cairo serve and cairo php work with this one",

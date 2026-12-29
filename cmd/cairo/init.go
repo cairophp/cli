@@ -52,7 +52,7 @@ func initCommand(ctx context.Context, c *cli, args []string) error {
 	if err := c.setUpFramework(ctx, dir, o); err != nil {
 		return err
 	}
-	nextSteps(c, o)
+	nextSteps(c, o, l.Cairo)
 	return nil
 }
 
@@ -130,7 +130,7 @@ func writeInit(c *cli, dir string, o initOptions, l *lock.Lock) error {
 		{"php.ini", scaffold.PHPIni(), o.force},
 	}
 	if o.framework == "" {
-		files = append(files, newFile{"server.php", scaffold.Server(), false})
+		files = append(files, newFile{"server.php", scaffold.Server(hasRun(l.Cairo)), false})
 	}
 	for _, f := range files {
 		path := filepath.Join(dir, f.name)
@@ -179,13 +179,17 @@ func ignoreState(dir string) error {
 	return os.WriteFile(path, append(data, "/.cairo/\n"...), 0o644)
 }
 
-func nextSteps(c *cli, o initOptions) {
+func nextSteps(c *cli, o initOptions, tag string) {
 	fmt.Fprintln(c.out, "\nNext:")
 	step := func(cmd, what string) { fmt.Fprintf(c.out, "  %-34s %s\n", cmd, what) }
 	if o.octane {
-		step("cairo php artisan octane:start --server=cairo", "serve the app through Octane")
+		php := "cairo php"
+		if hasRun(tag) {
+			php = "cairo run"
+		}
+		step(php+" artisan octane:start --server=cairo", "serve the app through Octane")
 	}
-	step("cairo serve", "serve the app on http://127.0.0.1:8000 (--watch while you work)")
+	step(startCommand(tag), "serve the app on http://127.0.0.1:8000 (--watch while you work)")
 	step("cairo skills publish"+map[string]string{"laravel": " --laravel", "symfony": " --symfony"}[o.framework], "tell your coding agents how to build on Cairo")
 	step("cairo docker", "a Dockerfile for the app's image")
 }

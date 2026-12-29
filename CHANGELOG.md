@@ -10,6 +10,16 @@
   ports of `cairo.yml` are published when it runs the app's `entry`, a folder
   or no file; any other file is a script, which can run beside the server.
 
+### Changed
+
+- `cairo init` writes a `server.php` that makes its server itself
+  (`new Cairo\Http\Server()`, `serve()`) for an app on Cairo 0.21 or later,
+  and names `cairo run` as the next step. With an older `--cairo` it writes
+  the `Cairo\App` file as before.
+- The cli is built on the packages of the next Cairo, so it reads and checks
+  the settings that its `cairo.yml` has new: `shared`, `hooks`,
+  `non_blocking` and `blocking`.
+
 ## [0.2.1] - 2026-12-24
 
 Two fixes, and the cli reads `cairo.yml` as Cairo 0.20 does. The `php.ini`

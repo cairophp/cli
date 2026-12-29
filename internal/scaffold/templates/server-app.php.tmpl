@@ -1,0 +1,26 @@
+<?php
+
+// The Cairo declaration of this app: cairo serve runs this file once on
+// each PHP thread. cairo.yml has the settings and the HTTP server; the
+// routes go here. Each request runs in a fiber of its own, so keep its
+// state on the Request and the Context, never in globals or statics.
+
+declare(strict_types=1);
+
+use Cairo\App;
+use Cairo\Context;
+use Cairo\Http\Request;
+use Cairo\Http\Response;
+
+if (is_file(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
+
+$app = new App();
+
+// The HTTP server of cairo.yml.
+$http = $app->http();
+
+$http->get('/', fn (Request $req, Context $ctx): Response => Response::text("Hello from Cairo\n"));
+
+return $app;

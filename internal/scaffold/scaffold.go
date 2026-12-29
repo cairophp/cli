@@ -40,8 +40,15 @@ func YAML(a App) []byte {
 // PHPIni is the production php.ini of a new app.
 func PHPIni() []byte { return render("php.ini.tmpl", nil) }
 
-// Server is the server.php of a new app with no framework.
-func Server() []byte { return render("server.php.tmpl", nil) }
+// Server is the server.php of a new app with no framework: a program that
+// starts its server itself, for a runtime that has `cairo run`, and the file
+// that returns its App for an older one.
+func Server(run bool) []byte {
+	if run {
+		return render("server.php.tmpl", nil)
+	}
+	return render("server-app.php.tmpl", nil)
+}
 
 // DockerIgnore is the .dockerignore next to the Dockerfile of cairo docker.
 func DockerIgnore() []byte { return render("dockerignore.tmpl", nil) }
