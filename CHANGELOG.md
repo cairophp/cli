@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `cairo run`, the runtime's command for any PHP file: a script with its
+  arguments, a program that starts its own servers, or a folder to serve. It
+  needs Cairo 0.21 or later and says so with an older one. In Docker the
+  ports of `cairo.yml` are published when it runs the app's `entry`, a folder
+  or no file; any other file is a script, which can run beside the server.
+
 ## [0.2.1] - 2026-12-24
 
 Two fixes, and the cli reads `cairo.yml` as Cairo 0.20 does. The `php.ini`

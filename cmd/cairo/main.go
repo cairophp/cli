@@ -1,6 +1,6 @@
 // Command cairo is the command line of Cairo, the PHP application server:
 // it sets an app up (cairo init), installs the runtime its cairo.lock names
-// and runs it (cairo serve, cairo php), talks to the server that runs
+// and runs it (cairo run, cairo serve, cairo php), talks to the server that runs
 // (cairo status, reload, logs), builds the app's own runtime and image, and
 // generates what the app needs from Cairo (gRPC code, stubs, the skills of
 // coding agents). The runtime itself is cairophp/cairo's cairo-runtime.
@@ -31,6 +31,8 @@ const usage = `cairo: the command line of Cairo, the PHP application server
 Usage:
   cairo init [--laravel | --symfony] [--octane] [--php 8.4] [--cairo 0.19] [--force] [--no-composer]
   cairo install                  install the runtime of cairo.lock (written from cairo.yml when missing)
+  cairo run [flags] [file [args] | folder]
+                                 run a PHP file, a script or one that starts servers; serve a folder
   cairo serve [flags] [file]     serve the app (cairo-runtime serve, with cairo.yml)
   cairo php [args]               PHP's command line on the app's runtime
   cairo funcs [args]             the native functions of the app's runtime
@@ -75,6 +77,7 @@ type command func(ctx context.Context, c *cli, args []string) error
 var commands = map[string]command{
 	"init":    initCommand,
 	"install": installCommand,
+	"run":     forward("run"),
 	"serve":   forward("serve"),
 	"php":     forward("php"),
 	"funcs":   forward("funcs"),
