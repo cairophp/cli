@@ -10,7 +10,7 @@ Cairo: gRPC code, IDE stubs and the skills of coding agents.
 curl -fsSL https://raw.githubusercontent.com/cairophp/cli/main/install.sh | sh
 cd my-app
 cairo init            # cairo.yml, a production php.ini, cairo.lock, the runtime
-cairo serve --watch   # http://127.0.0.1:8000
+cairo run --watch     # http://127.0.0.1:8000
 ```
 
 On Windows, download `cairo-windows-amd64.exe` from the
@@ -25,8 +25,8 @@ version, and the image `ghcr.io/cairophp/cairo`. The **CLI** (`cairo`, this
 repository) is what you type, on Linux, macOS and Windows: it finds the app,
 installs the runtime the app pins and hands the command to it.
 
-- **On Linux** the runtime runs on the machine. `cairo serve` becomes
-  `cairo-runtime serve`, with the same process id, so a signal or a
+- **On Linux** the runtime runs on the machine. `cairo run` becomes
+  `cairo-runtime run`, with the same process id, so a signal or a
   service manager reaches the runtime as it would reach it run by hand.
 - **On macOS and Windows** the runtime runs in Docker: the app's directory is
   the container's `/app`, the ports of `cairo.yml`'s servers are published, a
@@ -35,7 +35,7 @@ installs the runtime the app pins and hands the command to it.
   `CAIRO_RUNTIME=docker` to run it so on Linux too.
 
 The runtimes are kept in `$CAIRO_HOME` (default `~/.cairo`):
-`runtimes/v0.18.0/php8.4/cairo-runtime`.
+`runtimes/v0.21.0/php8.6/cairo-runtime`.
 
 ## The app: cairo.yml and cairo.lock
 
@@ -54,8 +54,8 @@ runtime, and the CLI then reads that file (under the same checks) and the
 `cairo.lock` beside it, and looks for no other.
 
 ```yaml
-cairo: "0.18"
-php: "8.4"
+cairo: "0.21"
+php: "8.6"
 app:
   entry: server.php
 php_ini: php.ini     # without it: Cairo's defaults, and no php.ini of the machine
@@ -63,7 +63,7 @@ http:
   - listen: ${CAIRO_LISTEN:-127.0.0.1:8000}
 ```
 
-`cairo.lock`, next to it, is the exact release (`v0.18.1`) and the SHA-256 of
+`cairo.lock`, next to it, is the exact release (`v0.21.0`) and the SHA-256 of
 each file of it that the CLI downloads, so every machine of the app runs the
 same bytes. Commit both. A command writes the lock when it is missing or when
 `cairo.yml` asks for another release than the lock has. Every download is
@@ -140,17 +140,17 @@ newer (BuildKit).
 
 | Command | What it does |
 |---------|--------------|
-| `cairo init` | Writes `cairo.yml`, a production `php.ini` and, for an app with no framework, a `server.php`; locks the newest release and installs it. `--laravel` and `--symfony` require the framework's package and set it up (Composer), `--octane` adds Laravel Octane's driver. With no flag it asks which framework, and never guesses. `--php 8.4` and `--cairo 0.18` pick the versions, `--no-composer` prints the Composer steps instead of running them. |
+| `cairo init` | Writes `cairo.yml`, a production `php.ini` and, for an app with no framework, a `server.php`; locks the newest release and installs it. `--laravel` and `--symfony` require the framework's package and set it up (Composer), `--octane` adds Laravel Octane's driver. With no flag it asks which framework, and never guesses. `--php 8.4` and `--cairo 0.21` pick the versions, `--no-composer` prints the Composer steps instead of running them. |
 | `cairo install` | Installs the runtime of `cairo.lock`, writing the lock from `cairo.yml` first where it is missing or out of date. In Docker, pulls the image. |
 | `cairo run` | Runs any PHP file on the app's runtime, once, from top to bottom: a script with its arguments (`cairo run artisan migrate`), or a program that starts servers itself. Serves a folder (`cairo run public/`), and with no file runs the `entry` of `cairo.yml`. Its flags stand before the file: `cairo run --watch server.php`. From Cairo 0.21 on. In Docker, the ports of `cairo.yml` are published for the `entry`, a folder, no file, or a file with `--mode classic`; any other file is a script, which can run beside the server. |
 | `cairo serve`, `cairo php`, `cairo funcs` | The runtime's other commands, on the app's runtime with its `cairo.yml` (`CAIRO_CONFIG`). Their flags are the runtime's: `cairo serve --watch`, `cairo php artisan migrate`. With a Cairo before 0.21, which has no `cairo run`, the first two serve the app and run its scripts. |
 | `cairo status` | What the running server serves, its PHP threads and the requests in flight, from the runtime's admin API. |
 | `cairo reload`, `cairo drain`, `cairo stop` | New code without a restart; stop taking new requests (the readiness endpoint answers 503); stop the server. |
 | `cairo logs [-f]` | The server's last 1,000 log lines, and with `-f` the new ones. |
-| `cairo upgrade [VERSION]` | Moves the app to the newest Cairo, or to `VERSION`: `cairo.yml` (as precise as it was: `0.19` or `0.19.1`), `cairo.lock`, the runtime, the skills the app published and the stubs it requires. |
+| `cairo upgrade [VERSION]` | Moves the app to the newest Cairo, or to `VERSION`: `cairo.yml` (as precise as it was: `0.21` or `0.21.0`), `cairo.lock`, the runtime, the skills the app published and the stubs it requires. |
 | `cairo upgrade --cli` | Replaces this command with its newest release, checked against the release's `SHA256SUMS` and its attestation. It changes nothing of the app. |
 | `cairo ext add NAME...` | Adds PHP extensions to `cairo.yml`'s `build:` and pins them in `cairo.lock` (see [Extensions](#extensions)): PHP's own by name, `--pecl NAME`, `--pie VENDOR/PACKAGE` or `--folder PATH`; an extension the runtime has already is not added. `cairo ext update [NAME...]` pins them again and says what changed, `cairo ext remove` takes them out, `cairo ext list` shows them with their pins and the runtime's own, and `cairo ext check` names those that `composer.json` requires (`ext-redis`) and the runtime lacks. |
-| `cairo build` | Builds the app's own runtime from `build:` in Docker: the release's static binary with the app's extensions and native functions (`build.go`, `build.rust`) in it, through `ghcr.io/cairophp/cairo-builder`, into `.cairo/bin/cairo-runtime`. `--debian` builds the release's Debian image with the extensions instead, and `--strict` refuses a package with a known vulnerability. `cairo serve` then runs what was built, and refuses to run without it when `build:` changed since. |
+| `cairo build` | Builds the app's own runtime from `build:` in Docker: the release's static binary with the app's extensions and native functions (`build.go`, `build.rust`) in it, through `ghcr.io/cairophp/cairo-builder`, into `.cairo/bin/cairo-runtime`. `--debian` builds the release's Debian image with the extensions instead, and `--strict` refuses a package with a known vulnerability. `cairo run` then runs what was built, and refuses to run without it when `build:` changed since. |
 | `cairo docker` | Writes the app's `Dockerfile` (Composer's packages, the app's own runtime, `CAIRO_LISTEN=:8080`) and a `.dockerignore`. `--scratch` puts the static binary on an empty image, `--debian` builds on the Debian image, `--strict` is as for `cairo build`, and `--force` writes over the files that are there. |
 | `cairo gen` | PHP classes, service interfaces and clients for `.proto` files. Needs no runtime. |
 | `cairo stubs` | Requires `cairophp/stubs` of the app's Cairo as a dev package, for the IDE and PHPStan. |
