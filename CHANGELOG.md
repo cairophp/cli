@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+`cairo run` runs everything: a script with its arguments, a program that
+starts its own servers, or a folder of PHP files. It comes with Cairo 0.21,
+and `cairo init` writes an app for it.
+
 ### Added
 
 - `cairo run`, the runtime's command for any PHP file: a script with its
@@ -17,9 +23,9 @@
   (`new Cairo\Http\Server()`, `serve()`) for an app on Cairo 0.21 or later,
   and names `cairo run` as the next step. With an older `--cairo` it writes
   the `Cairo\App` file as before.
-- The cli is built on the packages of the next Cairo, so it reads and checks
-  the settings that its `cairo.yml` has new: `shared`, `hooks`,
-  `non_blocking` and `blocking`.
+- The cli is built on Cairo 0.21.0's packages, so it reads and checks the
+  settings that its `cairo.yml` has new: `shared`, `hooks`,
+  `non_blocking`, `blocking` and `limits.max_total_memory`.
 
 ## [0.2.1] - 2026-12-24
 
@@ -243,7 +249,8 @@ The first release of the `cairo` command. It needs Cairo 0.18 or newer.
 - `install.sh`, which installs the newest release and checks it against its
   `SHA256SUMS`.
 
-[Unreleased]: https://github.com/cairophp/cli/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/cairophp/cli/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/cairophp/cli/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/cairophp/cli/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/cairophp/cli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/cairophp/cli/compare/v0.1.0...v0.1.1
