@@ -40,14 +40,21 @@ func hasCommand(name, tag string) error {
 
 // serves says whether `cairo run` with args is the app's server, which in
 // Docker has the container's name and the ports of cairo.yml: what it runs
-// is a folder, cairo.yml's entry, or not named. Any other file is a script,
-// which can run beside the server.
+// is a folder, cairo.yml's entry, not named, or a file for --mode classic,
+// which serves it to each request. Any other file is a script, which can run
+// beside the server.
 func (p *project) serves(args []string) bool {
+	classic := false
 	for i, arg := range args {
 		if phpOption(arg) {
 			return false
 		}
-		if strings.HasPrefix(arg, "-") || i > 0 && slices.Contains(withPath, strings.TrimLeft(args[i-1], "-")) {
+		before := ""
+		if i > 0 && strings.HasPrefix(args[i-1], "-") {
+			before = strings.TrimLeft(args[i-1], "-")
+		}
+		classic = classic || before == "mode" && arg == "classic" || strings.TrimLeft(arg, "-") == "mode=classic"
+		if strings.HasPrefix(arg, "-") || before == "mode" || slices.Contains(withPath, before) {
 			continue
 		}
 		info, err := os.Stat(arg)
@@ -55,7 +62,7 @@ func (p *project) serves(args []string) bool {
 			continue // the value of a flag, or a file the runtime will say is not there
 		}
 		entry, err := os.Stat(cmp.Or(p.file.App.Entry, filepath.Join(p.dir, "server.php")))
-		return info.IsDir() || err == nil && os.SameFile(info, entry)
+		return classic || info.IsDir() || err == nil && os.SameFile(info, entry)
 	}
 	return true
 }
